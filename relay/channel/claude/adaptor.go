@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/QuantumNous/new-api/relay/channel"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
 	"github.com/QuantumNous/new-api/relaykit/types"
@@ -161,8 +164,56 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 	return channel.DoApiRequest(a, c, info, requestBody)
 }
 
+// ForceUpstreamStream rewrites stream:true into the request body so upstream
+// answers with SSE. The handler then aggregates the stream back into one
+// message, so the client still receives a single JSON response.
+func (a *Adaptor) ForceUpstreamStream(c *gin.Context, info *relaycommon.RelayInfo, body []byte) ([]byte, bool, error) {
+	if c == nil || info == nil {
+		return body, false, nil
+	}
+	// The Anthropic messages endpoint has no relay mode of its own: it reaches
+	// the chat/completions path, so that is the mode the gate must see.
+	mode := info.RelayMode
+	info.RelayMode = relayconstant.RelayModeChatCompletions
+	shouldForce := helper.ShouldForceUpstreamStream(info, body)
+	info.RelayMode = mode
+	if !shouldForce {
+		return body, false, nil
+	}
+	rewritten, changed, err := helper.ForceStreamBody(body, false)
+	if err != nil {
+		return body, false, err
+	}
+	return rewritten, changed, nil
+}
+
+// SupportsUpstreamStreamAggregation reports whether this adaptor can serve a
+// non-stream client from an upstream SSE body. The handler only forces a stream
+// for adaptors that say yes, so nothing is rewritten that cannot be folded back.
+func (a *Adaptor) SupportsUpstreamStreamAggregation() bool { return true }
+
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {
 	info.FinalRequestRelayFormat = types.RelayFormatClaude
+
+	// A forced stream means the client asked for one message but upstream is
+	// sending events. Fold them back before the normal handlers look at the body.
+	if info.ForceUpstreamStream && resp != nil && resp.Body != nil {
+		aggregated, streamUsage, aggregateErr := helper.AggregateAnthropicResponse(resp, info)
+		if aggregateErr != nil {
+			service.CloseResponseBodyGracefully(resp)
+			return nil, aggregateErr
+		}
+		service.CloseResponseBodyGracefully(resp)
+		resp.Body = io.NopCloser(bytes.NewReader(aggregated))
+		resp.Header.Set("Content-Type", "application/json")
+		resp.Header.Del("Content-Length")
+		info.IsStream = false
+		// ForceUpstreamStream deliberately stays set: the archive records that
+		// upstream was streamed even though the client got one message. Only
+		// IsStream, which drives the response handler, must be cleared.
+		_ = streamUsage
+	}
+
 	if info.RelayFormat == types.RelayFormatOpenAIResponses && info.IsStream {
 		return ClaudeResponsesStreamHandler(c, resp, info)
 	}

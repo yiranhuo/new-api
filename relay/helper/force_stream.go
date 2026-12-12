@@ -38,9 +38,10 @@ func ShouldForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) bool {
 	if !modelIncluded(settings.IncludeModels, info.OriginModelName, info.GetUpstreamModelName()) {
 		return false
 	}
-	// Only the plain chat/completions shape has an aggregator. Other relay modes
-	// would need their own reassembly, and a half-supported rewrite is worse
-	// than none.
+	// Only shapes with an aggregator qualify. The Anthropic messages endpoint is
+	// not a relay mode of its own: it reaches the same chat/completions path and
+	// is reassembled by the claude adaptor instead. Everything else would be a
+	// rewrite nobody can undo, and a half-supported rewrite is worse than none.
 	if info.RelayMode != relayconstant.RelayModeChatCompletions {
 		return false
 	}

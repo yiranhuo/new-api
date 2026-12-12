@@ -34,6 +34,21 @@ type Adaptor interface {
 	ConvertGeminiRequest(c *gin.Context, info *relaycommon.RelayInfo, request *dto.GeminiChatRequest) (any, error)
 }
 
+// UpstreamStreamForcer is an optional adaptor capability: it can rewrite a
+// non-stream request body into a streaming one and fold the resulting event
+// stream back into the single response the client asked for.
+//
+// It lives outside Adaptor so an adaptor opts in by implementing two methods,
+// and the relay only rewrites bodies for adaptors that can undo the rewrite.
+type UpstreamStreamForcer interface {
+	// ForceUpstreamStream rewrites body to request SSE. The bool reports
+	// whether anything changed.
+	ForceUpstreamStream(c *gin.Context, info *relaycommon.RelayInfo, body []byte) ([]byte, bool, error)
+	// SupportsUpstreamStreamAggregation reports whether DoResponse can serve a
+	// non-stream client from a body that arrived as SSE.
+	SupportsUpstreamStreamAggregation() bool
+}
+
 // ResponsesRequestFinalizer applies provider-specific rules to the effective
 // JSON request after channel parameter overrides. Passthrough bypasses this hook.
 type ResponsesRequestFinalizer interface {

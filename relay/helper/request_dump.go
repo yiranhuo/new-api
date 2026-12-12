@@ -1,8 +1,11 @@
 package helper
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,8 +15,8 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/setting/system_setting"
-	"github.com/google/uuid"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 // requestDumpMu serialises directory creation so a burst of concurrent requests
@@ -207,6 +210,12 @@ func writeRequestDump(settings *system_setting.RequestDumpSettings, record Reque
 		name = uuid.NewString()
 	}
 	path := filepath.Join(dir, sanitizeRequestDumpName(name)+".json")
+
+	// The request half is written before the relay runs and the response half
+	// after it, so the second write merges into the first instead of replacing
+	// it. Without this the archive holds an answer with no prompt, which is the
+	// one thing an operator needs when reading a call back.
+	record = mergeRequestDump(path, record)
 	encoded, err := json.MarshalIndent(record, "", "  ")
 	if err != nil {
 		return err
@@ -239,4 +248,69 @@ func sanitizeRequestDumpName(name string) string {
 		return uuid.NewString()
 	}
 	return out
+}
+
+// mergeRequestDump folds a fresh half into whatever is already on disk for the
+// same request id: bodies stay with whichever write carried them, and the
+// response-half fields win because they are the later, more complete ones.
+func mergeRequestDump(path string, incoming RequestDumpRecord) RequestDumpRecord {
+	existing, err := os.ReadFile(path)
+	if err != nil {
+		return incoming
+	}
+	var previous RequestDumpRecord
+	if err := json.Unmarshal(existing, &previous); err != nil {
+		return incoming
+	}
+	merged := incoming
+	if isEmptyRequestDumpBody(merged.Request) && !isEmptyRequestDumpBody(previous.Request) {
+		merged.Request = previous.Request
+	}
+	if isEmptyRequestDumpBody(derefRequestDumpBody(merged.Response)) && !isEmptyRequestDumpBody(derefRequestDumpBody(previous.Response)) {
+		merged.Response = previous.Response
+	}
+	if len(merged.Usage) == 0 && len(previous.Usage) > 0 {
+		merged.Usage = previous.Usage
+	}
+	// The response half learns whether the gateway really streamed upstream; the
+	// request half only knows the intent.
+	merged.UpstreamStream = incoming.UpstreamStream || previous.UpstreamStream
+	return merged
+}
+
+func isEmptyRequestDumpBody(body RequestDumpBody) bool {
+	return body.Bytes == 0 && body.JSON == nil && body.Base64 == ""
+}
+
+func derefRequestDumpBody(body *RequestDumpBody) RequestDumpBody {
+	if body == nil {
+		return RequestDumpBody{}
+	}
+	return *body
+}
+
+// PeekResponseBody reads the response body, restores it for the adaptor, and
+// returns a copy for the archive. Only called when an archive is being written,
+// because the copy costs the size of one response.
+func PeekResponseBody(resp *http.Response) []byte {
+	if resp == nil || resp.Body == nil {
+		return nil
+	}
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil
+	}
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(data))
+	return data
+}
+
+// PeekResponseBodyForDump copies the response body for the archive, or returns
+// nil when no archive is being written. It keeps the body readable for the
+// adaptor, so it is safe on any response path.
+func PeekResponseBodyForDump(resp *http.Response, info *relaycommon.RelayInfo) []byte {
+	if !RequestDumpWants(info) {
+		return nil
+	}
+	return PeekResponseBody(resp)
 }

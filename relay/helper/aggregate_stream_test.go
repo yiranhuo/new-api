@@ -1,8 +1,11 @@
 package helper
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,6 +14,7 @@ import (
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	system_setting "github.com/QuantumNous/new-api/setting/system_setting"
 
 	"github.com/gin-gonic/gin"
 )
@@ -184,4 +188,50 @@ func aggregateForTest(c *gin.Context, resp *http.Response) ([]byte, *dto.Usage, 
 	info.RelayMode = relayconstant.RelayModeChatCompletions
 	body, usage, err := AggregateSSEResponse(c, resp, info)
 	return body, usage, err
+}
+
+func TestRequestDumpMergesRequestAndResponseHalves(t *testing.T) {
+	dir := t.TempDir()
+	settings := &system_setting.RequestDumpSettings{
+		Enabled:   true,
+		Directory: dir,
+	}
+	// First write: the request half, no answer yet.
+	reqRecord := RequestDumpRecord{
+		RequestID: "20260101000000abc",
+		Request:   newRequestDumpBody([]byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`), 1<<20),
+	}
+	if err := writeRequestDump(settings, reqRecord); err != nil {
+		t.Fatal(err)
+	}
+	// Second write: the answer half, arriving with an empty request body.
+	respRecord := RequestDumpRecord{
+		RequestID: "20260101000000abc",
+		Response:  &RequestDumpBody{},
+		Usage:     []byte(`{"total_tokens":3}`),
+	}
+	respRecord.Response = nil
+	body := newRequestDumpBody([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"hello"}}]}`), 1<<20)
+	respRecord.Response = &body
+	if err := writeRequestDump(settings, respRecord); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, "20260101000000abc.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var merged RequestDumpRecord
+	if err := json.Unmarshal(raw, &merged); err != nil {
+		t.Fatal(err)
+	}
+	if merged.Request.JSON == nil {
+		t.Fatalf("request half was lost: %s", raw)
+	}
+	if merged.Response == nil || merged.Response.JSON == nil {
+		t.Fatalf("response half missing: %s", raw)
+	}
+	if len(merged.Usage) == 0 {
+		t.Fatalf("usage lost: %s", raw)
+	}
 }

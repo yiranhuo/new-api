@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/relay/channel"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
@@ -158,7 +159,10 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		// back into the JSON body the client asked for. Must run after the
 		// plugin hooks (they may set `stream` themselves) and before the body is
 		// wrapped, so the adaptor sees the same bytes that go on the wire.
-		if helper.ShouldForceUpstreamStream(info, jsonData) {
+		// Only adaptors that can fold an event stream back say yes; for the
+		// rest the rewrite would hand them a body they cannot serve.
+		forcer, canForce := adaptor.(channel.UpstreamStreamForcer)
+		if canForce && forcer.SupportsUpstreamStreamAggregation() && helper.ShouldForceUpstreamStream(info, jsonData) {
 			rewritten, changed, forceErr := helper.ForceStreamBody(jsonData, info.SupportStreamOptions)
 			if forceErr != nil {
 				logger.LogError(c, common.LogText("failed to rewrite outbound body for forced upstream stream: %s", forceErr.Error()))
@@ -187,6 +191,9 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	}
 
 	statusCodeMappingStr := c.GetString("status_code_mapping")
+	// responseBodyForDump holds the JSON document the caller will receive, for
+	// the request archive. It stays nil unless an archive is being written.
+	var responseBodyForDump []byte
 
 	if resp != nil {
 		httpResp = resp.(*http.Response)
@@ -218,6 +225,15 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		// Clear the streaming flag so the adaptor picks its non-stream handler.
 		info.IsStream = false
 		logger.LogDebug(c, "aggregated %d bytes from forced upstream stream, usage present: %t", len(aggregated), streamUsage != nil)
+		// Keep the document the archive should hold: the wire format is SSE,
+		// which is unreadable as a record of what the caller received.
+		responseBodyForDump = aggregated
+	}
+
+	if responseBodyForDump == nil {
+		// Nothing was rewritten: the adaptor will consume the body, so take a
+		// copy only when an archive is actually being written.
+		responseBodyForDump = helper.PeekResponseBodyForDump(httpResp, info)
 	}
 
 	usage, newApiErr := adaptor.DoResponse(c, httpResp, info)
@@ -239,6 +255,6 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	// exactly what the caller was charged. upstreamStream is read from the
 	// rewrite flag; IsStream may already have been flipped back to false by the
 	// aggregation branch, which is what the client saw, not what we sent.
-	helper.DumpResponse(c, info, nil, usage, info.ForceUpstreamStream)
+	helper.DumpResponse(c, info, responseBodyForDump, usage, info.ForceUpstreamStream)
 	return nil
 }

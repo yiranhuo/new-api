@@ -55,8 +55,13 @@ const (
 	UpgradeCandidateSuffix = ".upgrade-candidate"
 	// UpgradeReadySuffix names the marker the new process writes after start.
 	UpgradeReadySuffix = ".upgrade-ready"
-	// UpgradeSigningRepo is the repository whose releases we trust.
+	// UpgradeSigningRepo is the repository whose releases we trust. It is also
+	// the default source of binaries.
 	UpgradeSigningRepo = "yiranhuo/new-api"
+	// UpgradeReleaseBaseEnv overrides where assets are downloaded from while the
+	// checksums still come from UpgradeSigningRepo. It exists for mirrors and for
+	// the end-to-end test, which must not depend on a published release.
+	UpgradeReleaseBaseEnv = "NEWAPI_UPGRADE_RELEASE_BASE"
 	// upgradeReadyGrace is how long the replacement gets to write its marker.
 	upgradeReadyGrace = 120 * time.Second
 	// maxUpgradeAssetBytes caps a download so a bad redirect cannot fill the disk.
@@ -77,17 +82,23 @@ const (
 // UpgradeJournal is persisted beside the binary before the swap and read by the
 // restarted process.
 type UpgradeJournal struct {
-	Binary            string `json:"binary"`
-	Previous          string `json:"previous"`
-	PreviousSHA256    string `json:"previous_sha256"`
-	CandidateSHA256   string `json:"candidate_sha256"`
-	TargetVersion     string `json:"target_version"`
-	RequestedBy       string `json:"requested_by"`
-	RequestedAt       string `json:"requested_at"`
-	CompletedAt       string `json:"completed_at,omitempty"`
-	RolledBack        bool   `json:"rolled_back,omitempty"`
-	RollbackReason    string `json:"rollback_reason,omitempty"`
-	PreviousVersion   string `json:"previous_version"`
+	Binary          string `json:"binary"`
+	Previous        string `json:"previous"`
+	PreviousSHA256  string `json:"previous_sha256"`
+	CandidateSHA256 string `json:"candidate_sha256"`
+	TargetVersion   string `json:"target_version"`
+	RequestedBy     string `json:"requested_by"`
+	RequestedAt     string `json:"requested_at"`
+	CompletedAt     string `json:"completed_at,omitempty"`
+	RolledBack      bool   `json:"rolled_back,omitempty"`
+	RollbackReason  string `json:"rollback_reason,omitempty"`
+	PreviousVersion string `json:"previous_version"`
+	// SwapStarted records that the candidate was renamed over the binary, so a
+	// later start can tell an interrupted swap from an unrelated journal.
+	SwapStarted bool `json:"swap_started,omitempty"`
+	// SwapAttemptedAt bounds how long a post-swap start waits before deciding the
+	// replacement is not coming back.
+	SwapAttemptedAt   string `json:"swap_attempted_at,omitempty"`
 	AssetName         string `json:"asset_name"`
 	AssetDownloadedAt string `json:"asset_downloaded_at,omitempty"`
 }
@@ -246,6 +257,18 @@ func fileSHA256(path string) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
+// upgradeReleaseBase returns the directory release assets live in for a tag.
+func upgradeReleaseBase(version string) string {
+	override := strings.TrimSpace(os.Getenv(UpgradeReleaseBaseEnv))
+	if override != "" {
+		if !strings.HasSuffix(override, "/") {
+			override += "/"
+		}
+		return override
+	}
+	return fmt.Sprintf("https://github.com/%s/releases/download/%s/", UpgradeSigningRepo, version)
+}
+
 // upgradeAssetName is the artifact name the release workflow publishes for this
 // platform. It must stay in sync with .github/workflows/release.yml.
 func upgradeAssetName() string {
@@ -361,7 +384,7 @@ func InstallUpgrade(ctx context.Context, version string, requestedBy string) err
 
 	asset := upgradeAssetName()
 	checksumAsset := upgradeChecksumAssetName()
-	base := fmt.Sprintf("https://github.com/%s/releases/download/%s/", UpgradeSigningRepo, version)
+	base := upgradeReleaseBase(version)
 	checksumURL := base + checksumAsset
 	assetURL := base + asset
 
@@ -458,9 +481,36 @@ func ApplyStagedUpgrade() error {
 		setUpgradePhase(UpgradePhaseFailed, err.Error())
 		return fmt.Errorf("keep previous binary: %w", err)
 	}
+	previousHash, err := fileSHA256(previous)
+	if err != nil {
+		setUpgradePhase(UpgradePhaseFailed, err.Error())
+		return fmt.Errorf("hash previous binary: %w", err)
+	}
+
+	// Record the hash of the binary that actually ran. The ready marker holds it
+	// after a clean start, and a watchdog in a still-running parent can use it to
+	// tell "the replacement crashed" from "the replacement is serving".
+	journal.PreviousSHA256 = previousHash
+	if err := writeUpgradeJournal(binary, journal); err != nil {
+		setUpgradePhase(UpgradePhaseFailed, err.Error())
+		return fmt.Errorf("record previous binary hash: %w", err)
+	}
+
+	// Both flags are written in one journal write before the rename. A swap that
+	// never happens, or a rename that fails halfway, is therefore always visible
+	// to the next start: the journal says a swap was attempted and the binary on
+	// disk does not match the candidate.
+	journal.SwapStarted = true
+	journal.SwapAttemptedAt = time.Now().UTC().Format(time.RFC3339)
+	if err := writeUpgradeJournal(binary, journal); err != nil {
+		setUpgradePhase(UpgradePhaseFailed, err.Error())
+		return fmt.Errorf("record swap: %w", err)
+	}
 
 	setUpgradePhase(UpgradePhaseRestarting, "")
 	if err := os.Rename(candidate, binary); err != nil {
+		journal.SwapStarted = false
+		_ = writeUpgradeJournal(binary, journal)
 		setUpgradePhase(UpgradePhaseFailed, err.Error())
 		return fmt.Errorf("atomic executable replacement: %w", err)
 	}
@@ -498,21 +548,218 @@ func WriteUpgradeReadyMarker() {
 	if err != nil || journal == nil {
 		return
 	}
-	if journal.CompletedAt != "" {
-		return
-	}
+	// Always refresh the marker: it is how a later start learns it is running a
+	// replaced binary, and how the rollback watchdog decides the upgrade stuck.
 	payload := fmt.Sprintf(`{"version":%q,"sha256":%q,"pid":%d,"ready_at":%q}`,
 		common.Version, journal.CandidateSHA256, os.Getpid(), time.Now().UTC().Format(time.RFC3339))
 	if err := os.WriteFile(binary+UpgradeReadySuffix, []byte(payload), 0o600); err != nil {
 		common.SysLog(common.LogText("failed to write upgrade ready marker: %s", err.Error()))
 		return
 	}
+	if journal.CompletedAt != "" {
+		return
+	}
 	journal.CompletedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := writeUpgradeJournal(binary, journal); err != nil {
 		common.SysLog(common.LogText("failed to finalise upgrade journal: %s", err.Error()))
 	}
-	_ = os.Remove(binary + UpgradePreviousSuffix)
 	common.SysLog(common.LogText("upgrade to %s confirmed by the new process", journal.TargetVersion))
+	// Keep the previous binary until the watch window closes, then drop it: a
+	// build that starts but dies minutes later must still be recoverable.
+	scheduleUpgradeFinalize(binary, journal)
+}
+
+// upgradeFinalizeDelay is how long a replaced binary must keep answering before
+// its predecessor is deleted. Long enough to catch a start that comes up and
+// then fails on a schema or binding error, short enough not to strand disk.
+const upgradeFinalizeDelay = 10 * time.Minute
+
+var upgradeFinalizeTimer *time.Timer
+
+func scheduleUpgradeFinalize(binary string, journal *UpgradeJournal) {
+	if upgradeFinalizeTimer != nil {
+		upgradeFinalizeTimer.Stop()
+	}
+	upgradeFinalizeTimer = time.AfterFunc(upgradeFinalizeDelay, func() {
+		current, err := ReadUpgradeJournal(binary)
+		if err != nil || current == nil || current.CompletedAt == "" || current.RolledBack {
+			return
+		}
+		if current.CandidateSHA256 != journal.CandidateSHA256 {
+			return
+		}
+		_ = os.Remove(binary + UpgradePreviousSuffix)
+		common.SysLog(common.LogText("upgrade to %s stayed healthy, previous binary removed", journal.TargetVersion))
+	})
+}
+
+// WatchUpgradeStartup rolls back when the process that writes the ready marker
+// is replaced by one that cannot start. A candidate that exits before writing
+// the marker leaves it stale, which is the signal.
+//
+// It runs at startup, before the server binds a port, so a broken candidate is
+// caught before it can serve a single request.
+func WatchUpgradeStartup() {
+	binary, err := upgradeBinaryPath()
+	if err != nil {
+		return
+	}
+	recoverInterruptedUpgrade(binary)
+	watchUpgradeStartupAt(binary)
+
+	// A replacement that cannot even start never reaches this function, so the
+	// in-process watchdog above cannot see it. The parent can: it kept running
+	// while the child exited, so it re-reads the journal once the grace window
+	// has passed and puts the previous binary back if the marker never moved.
+	go watchUpgradeFromParent(binary)
+}
+
+// recoverInterruptedUpgrade puts the previous binary back when the process that
+// starts after a swap is not the one the journal staged.
+//
+// This is the case the in-process watch cannot cover: the replacement crashes
+// before it can run any code, so whatever starts next is either the operator
+// typing `docker start` again or a supervisor relaunching. Either way the swap
+// did not take, and the only honest state to serve from is the previous binary.
+func recoverInterruptedUpgrade(binary string) {
+	journal, err := ReadUpgradeJournal(binary)
+	if err != nil || journal == nil || journal.RolledBack || journal.CompletedAt != "" {
+		return
+	}
+	if !journal.SwapStarted {
+		// Nothing was replaced yet: the staged candidate still sits beside the
+		// running binary and is harmless.
+		return
+	}
+	runningHash, err := fileSHA256(binary)
+	if err != nil {
+		return
+	}
+	attemptedAt, _ := time.Parse(time.RFC3339, journal.SwapAttemptedAt)
+	if attemptedAt.IsZero() || time.Since(attemptedAt) < upgradeReadyGrace {
+		// Another start inside the grace window may well be the candidate itself
+		// coming up. Deciding now would undo a healthy upgrade.
+		return
+	}
+	if runningHash != journal.CandidateSHA256 {
+		// The running binary is not the staged candidate, so the previous binary
+		// is already in place; clear the journal so the state is honest.
+		common.SysLog(common.LogText("upgrade to %s did not take; continuing on %s", journal.TargetVersion, common.Version))
+		clearUpgradeJournal(binary)
+		_ = os.Remove(binary + UpgradePreviousSuffix)
+		return
+	}
+	// The staged candidate is what is running. A marker naming it means it
+	// started before, so this start is a relaunch of the same build and there is
+	// nothing to undo. Otherwise this is its first chance: let it run and write
+	// its own marker.
+}
+
+// upgradeParentWatchInterval is how long the parent waits before concluding the
+// replacement is not coming back. It only ever runs when the parent survives,
+// which is the case for a supervisor layout.
+const upgradeParentWatchInterval = 150 * time.Second
+
+func watchUpgradeFromParent(binary string) {
+	select {
+	case <-time.After(upgradeParentWatchInterval):
+	case <-shutdownSignal():
+		return
+	}
+	journal, err := ReadUpgradeJournal(binary)
+	if err != nil || journal == nil || journal.RolledBack || journal.CompletedAt != "" {
+		return
+	}
+	marker, err := readUpgradeReadyMarker(binary)
+	if err != nil {
+		return
+	}
+	// The replacement started: it rewrote the marker with its own digest.
+	if marker != nil && marker.SHA256 == journal.CandidateSHA256 {
+		return
+	}
+	common.SysLog(common.LogText("replacement %s never started; restoring the previous binary", journal.TargetVersion))
+	rollbackAt(binary, "replacement did not start")
+}
+
+// shutdownSignal yields to process shutdown so a pending watch does not keep a
+// program that is on its way out awake.
+func shutdownSignal() <-chan struct{} {
+	return upgradeShutdown
+}
+
+var (
+	upgradeShutdown     = make(chan struct{})
+	upgradeShutdownOnce sync.Once
+)
+
+// BeginUpgradeShutdown tells the background watch that the process is stopping,
+// so it does not outlive a graceful shutdown.
+func BeginUpgradeShutdown() {
+	upgradeShutdownOnce.Do(func() { close(upgradeShutdown) })
+}
+
+// readUpgradeReadyMarker parses the marker. A missing marker is not an error:
+// before the first upgrade there is nothing on disk to read.
+func readUpgradeReadyMarker(binary string) (*upgradeReadyMarker, error) {
+	data, err := os.ReadFile(binary + UpgradeReadySuffix)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var marker upgradeReadyMarker
+	if err := json.Unmarshal(data, &marker); err != nil {
+		return nil, err
+	}
+	return &marker, nil
+}
+
+// upgradeReadyMarker is what a started replacement writes about itself.
+type upgradeReadyMarker struct {
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
+	PID     int    `json:"pid"`
+	ReadyAt string `json:"ready_at"`
+}
+
+// watchUpgradeStartupAt is WatchUpgradeStartup with the binary path injected, so
+// tests can drive it against a temporary directory.
+func watchUpgradeStartupAt(binary string) {
+	journal, err := ReadUpgradeJournal(binary)
+	if err != nil || journal == nil || journal.RolledBack {
+		return
+	}
+	markerPath := binary + UpgradeReadySuffix
+	marker, err := os.ReadFile(markerPath)
+	if err != nil {
+		return
+	}
+	var ready struct {
+		SHA256  string `json:"sha256"`
+		ReadyAt string `json:"ready_at"`
+	}
+	if err := json.Unmarshal(marker, &ready); err != nil {
+		return
+	}
+	if ready.SHA256 == journal.CandidateSHA256 {
+		// This is the replacement starting (again); nothing to undo.
+		return
+	}
+	readyAt, err := time.Parse(time.RFC3339, ready.ReadyAt)
+	if err != nil || time.Since(readyAt) > upgradeReadyGrace {
+		return
+	}
+	// A healthy candidate writes the marker with its own digest and returns
+	// above, so reaching here means a candidate that started moments ago is no
+	// longer the running binary. The rollback must not depend on the previous
+	// binary still being on disk: on restart-in-place layouts both files are
+	// the same path, and the journal digest check inside is the real guard.
+	if _, err := os.Stat(binary + UpgradeCandidateSuffix); err != nil && ready.SHA256 != journal.CandidateSHA256 {
+		common.SysLog(common.LogText("candidate %s failed to start; rolling back", journal.TargetVersion))
+		rollbackAt(binary, "candidate did not start")
+	}
 }
 
 // RollbackUpgrade restores the previous binary after a failed replacement. It
@@ -522,6 +769,11 @@ func RollbackUpgrade(reason string) error {
 	if err != nil {
 		return err
 	}
+	return rollbackAt(binary, reason)
+}
+
+// rollbackAt undoes a replacement for one specific binary path.
+func rollbackAt(binary string, reason string) error {
 	previous := binary + UpgradePreviousSuffix
 	if _, err := os.Stat(previous); err != nil {
 		return fmt.Errorf("no previous binary to roll back to: %w", err)

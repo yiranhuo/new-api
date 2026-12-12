@@ -27,6 +27,7 @@ import (
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/common_handler"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relay/helper"
 	kitreasoning "github.com/QuantumNous/new-api/relaykit/relayconvert/reasoning"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
@@ -758,6 +759,23 @@ func (a *Adaptor) DoRequest(c *gin.Context, info *relaycommon.RelayInfo, request
 		return channel.DoApiRequest(a, c, info, requestBody)
 	}
 }
+
+// ForceUpstreamStream rewrites stream:true into the request body and asks for
+// usage in the final frame, so a non-stream client can be served from an SSE
+// upstream and still be billed exactly.
+func (a *Adaptor) ForceUpstreamStream(c *gin.Context, info *relaycommon.RelayInfo, body []byte) ([]byte, bool, error) {
+	if c == nil || info == nil {
+		return body, false, nil
+	}
+	if !helper.ShouldForceUpstreamStream(info, body) {
+		return body, false, nil
+	}
+	return helper.ForceStreamBody(body, info.SupportStreamOptions)
+}
+
+// SupportsUpstreamStreamAggregation reports that DoResponse can fold a forced
+// event stream back into one chat completion.
+func (a *Adaptor) SupportsUpstreamStreamAggregation() bool { return true }
 
 func (a *Adaptor) DoResponse(c *gin.Context, resp *http.Response, info *relaycommon.RelayInfo) (usage any, err *types.NewAPIError) {
 	switch info.RelayMode {

@@ -66,7 +66,9 @@ func main() {
 
 	common.SysLog(common.LogText("New API %s started", common.Version))
 	// A self-upgrade replaces the binary and exits; the restarted process lands
-	// here. Writing the ready marker tells the operator the new build runs.
+	// here. If a previous start left a marker for a build that did not come up,
+	// undo it first; then record that this build is running.
+	service.WatchUpgradeStartup()
 	service.WriteUpgradeReadyMarker()
 	if os.Getenv("GIN_MODE") != "debug" {
 		gin.SetMode(gin.ReleaseMode)
@@ -259,6 +261,7 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	sig := <-quit
 	common.SysLog(common.LogText("received signal: %v, shutting down...", sig))
+	service.BeginUpgradeShutdown()
 
 	// SSE streams may run for minutes; give them time to finish before forced exit
 	shutdownTimeout := time.Duration(common.GetEnvOrDefault("SHUTDOWN_TIMEOUT_SECONDS", 120)) * time.Second

@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/relay/channel"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relay/requestplugin"
@@ -127,6 +128,26 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 			return newAPIError
 		}
 
+		// Archive the prompt before any compatibility rewrite, so the record
+		// holds what the caller sent rather than what the gateway decided to
+		// send.
+		helper.DumpRequest(c, info, jsonData)
+
+		// Ask upstream for SSE and fold it back afterwards. The adaptor owns
+		// the rewrite because it is the only place that knows how to reassemble
+		// its own event vocabulary.
+		if forcer, ok := adaptor.(channel.UpstreamStreamForcer); ok && forcer.SupportsUpstreamStreamAggregation() {
+			rewritten, changed, forceErr := forcer.ForceUpstreamStream(c, info, jsonData)
+			if forceErr != nil {
+				return newConvertRequestFailedError(c, info, forceErr)
+			}
+			if changed {
+				jsonData = rewritten
+				info.ForceUpstreamStream = true
+				logger.LogDebug(c, "forced upstream stream for channel %d", info.ChannelId)
+			}
+		}
+
 		logger.LogDebug(c, "requestBody: %s", jsonData)
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 		if err != nil {
@@ -155,6 +176,13 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		}
 	}
 
+	if info.ForceUpstreamStream && httpResp != nil &&
+		!strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream") {
+		// Upstream answered with JSON despite stream:true, so there is nothing
+		// to fold and the flag would wrongly mark the archive as streamed.
+		info.ForceUpstreamStream = false
+	}
+	responseBodyForDump := helper.PeekResponseBodyForDump(httpResp, info)
 	usage, newAPIError := adaptor.DoResponse(c, httpResp, info)
 	if newAPIError != nil {
 		// reset status code 重置状态码
@@ -163,5 +191,6 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 	}
 
 	service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), nil)
+	helper.DumpResponse(c, info, responseBodyForDump, usage, info.IsStream)
 	return nil
 }
