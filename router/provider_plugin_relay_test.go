@@ -2007,8 +2007,9 @@ export function outbound(ctx, req) {
 	require.Len(t, requests, 1)
 	// The global ingress redaction reached the parsed request, the bound
 	// instance's ingress ran late on the upstream body, and the outbound
-	// patch came last.
-	assert.JSONEq(t, `{"model":"`+relayTestModel+`","messages":[{"role":"user","content":"mail [email] now"}],"user":"late:openai","store":false}`, requests[0].Body)
+	// patch came last. Forcing a stream for non-stream clients is on by
+	// default, so the harness upstream also sees stream:true.
+	assert.JSONEq(t, `{"model":"`+relayTestModel+`","messages":[{"role":"user","content":"mail [email] now"}],"user":"late:openai","store":false,"stream":true,"stream_options":{"include_usage":true}}`, requests[0].Body)
 	assert.Equal(t, "on", requests[0].Header.Get("X-Vendor-Flag"))
 	assert.Equal(t, "Bearer sk-upstream", requests[0].Header.Get("Authorization"))
 	audit := gjson.Get(outcome.log.Other, "admin_info.request_plugins")
