@@ -1,0 +1,187 @@
+package helper
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/relaykit/types"
+
+	"github.com/gin-gonic/gin"
+)
+
+func newAggregateTestContext() *gin.Context {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	return c
+}
+
+func sseResponse(frames ...string) *http.Response {
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body:       http.NoBody,
+	}
+}
+
+func sseBody(frames ...string) *strings.Reader {
+	return strings.NewReader(strings.Join(frames, "\n\n") + "\n\n")
+}
+
+func TestAggregateSSEResponseChatCompletions(t *testing.T) {
+	c := newAggregateTestContext()
+	resp := sseResponse()
+	resp.Body = ioNopCloser(sseBody(
+		`data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1737000000,"model":"gpt-test","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}`,
+		`data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1737000000,"model":"gpt-test","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}`,
+		`data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1737000000,"model":"gpt-test","choices":[{"index":0,"delta":{"content":" world"},"finish_reason":null}]}`,
+		`data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1737000000,"model":"gpt-test","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
+		`data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1737000000,"model":"gpt-test","choices":[],"usage":{"prompt_tokens":11,"completion_tokens":2,"total_tokens":13}}`,
+		`data: [DONE]`,
+	))
+
+	body, usage, apiErr := aggregateForTest(c, resp)
+	if apiErr != nil {
+		t.Fatalf("unexpected error: %v", apiErr)
+	}
+	if usage == nil || usage.PromptTokens != 11 || usage.CompletionTokens != 2 {
+		t.Fatalf("usage not captured: %+v", usage)
+	}
+	if !strings.Contains(string(body), `"content":"Hello world"`) {
+		t.Fatalf("content not folded: %s", body)
+	}
+	if !strings.Contains(string(body), `"object":"chat.completion"`) {
+		t.Fatalf("object must be chat.completion: %s", body)
+	}
+	if !strings.Contains(string(body), `"finish_reason":"stop"`) {
+		t.Fatalf("finish reason lost: %s", body)
+	}
+}
+
+func TestAggregateSSEResponseToolCalls(t *testing.T) {
+	c := newAggregateTestContext()
+	resp := sseResponse()
+	resp.Body = ioNopCloser(sseBody(
+		`data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_abc","type":"function","function":{"name":"lookup","arguments":"{\"ci"}}]},"finish_reason":null}]}`,
+		`data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ty\":\"Paris\"}"}}]},"finish_reason":null}]}`,
+		`data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
+		`data: [DONE]`,
+	))
+
+	body, _, apiErr := aggregateForTest(c, resp)
+	if apiErr != nil {
+		t.Fatalf("unexpected error: %v", apiErr)
+	}
+	if !strings.Contains(string(body), `"id":"call_abc"`) {
+		t.Fatalf("tool call id lost: %s", body)
+	}
+	if !strings.Contains(string(body), `lookup`) {
+		t.Fatalf("tool name lost: %s", body)
+	}
+	if !strings.Contains(string(body), `{\"city\":\"Paris\"}`) {
+		t.Fatalf("arguments not concatenated: %s", body)
+	}
+}
+
+func TestAggregateSSEResponseReasoningContent(t *testing.T) {
+	c := newAggregateTestContext()
+	resp := sseResponse()
+	resp.Body = ioNopCloser(sseBody(
+		`data: {"id":"c2","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"think "},"finish_reason":null}]}`,
+		`data: {"id":"c2","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"reasoning_content":"hard"},"finish_reason":null}]}`,
+		`data: {"id":"c2","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"answer"},"finish_reason":"stop"}]}`,
+		`data: [DONE]`,
+	))
+	body, _, apiErr := aggregateForTest(c, resp)
+	if apiErr != nil {
+		t.Fatalf("unexpected error: %v", apiErr)
+	}
+	if !strings.Contains(string(body), `"reasoning_content":"think hard"`) {
+		t.Fatalf("reasoning not folded: %s", body)
+	}
+	if !strings.Contains(string(body), `"content":"answer"`) {
+		t.Fatalf("content not folded: %s", body)
+	}
+}
+
+func TestAggregateSSEResponseEmptyStreamFails(t *testing.T) {
+	c := newAggregateTestContext()
+	resp := sseResponse()
+	resp.Body = ioNopCloser(sseBody(`data: [DONE]`))
+	if _, _, apiErr := aggregateForTest(c, resp); apiErr == nil {
+		t.Fatal("a stream without choices must be an error")
+	}
+}
+
+func TestForceStreamBody(t *testing.T) {
+	rewritten, changed, err := ForceStreamBody([]byte(`{"model":"m","messages":[],"stream":false}`), true)
+	if err != nil || !changed {
+		t.Fatalf("expected rewrite, got changed=%v err=%v", changed, err)
+	}
+	text := string(rewritten)
+	if !strings.Contains(text, `"stream":true`) {
+		t.Fatalf("stream not enabled: %s", text)
+	}
+	if !strings.Contains(text, `"include_usage":true`) {
+		t.Fatalf("include_usage missing: %s", text)
+	}
+
+	_, changed, err = ForceStreamBody([]byte(`{"model":"m","stream":true}`), true)
+	if err != nil || changed {
+		t.Fatalf("an already streaming body must be left alone")
+	}
+
+	// stream_options must be preserved when the upstream already set one.
+	rewritten, changed, err = ForceStreamBody([]byte(`{"model":"m","stream_options":{"foo":"bar"}}`), true)
+	if err != nil || !changed {
+		t.Fatalf("expected rewrite")
+	}
+	if !strings.Contains(string(rewritten), `"foo":"bar"`) || !strings.Contains(string(rewritten), `"include_usage":true`) {
+		t.Fatalf("stream_options lost: %s", rewritten)
+	}
+}
+
+func TestWildcardMatch(t *testing.T) {
+	cases := []struct {
+		pattern string
+		name    string
+		want    bool
+	}{
+		{"*", "claude-opus-4-8", true},
+		{"claude*", "claude-opus-4-8", true},
+		{"claude*", "gpt-4o", false},
+		{"*-thinking", "gpt-5-thinking", true},
+		{"gpt-4o", "gpt-4o", true},
+		{"gpt-4o", "gpt-4o-mini", false},
+	}
+	for _, tc := range cases {
+		if got := wildcardMatch(tc.pattern, tc.name); got != tc.want {
+			t.Fatalf("wildcardMatch(%q,%q)=%v want %v", tc.pattern, tc.name, got, tc.want)
+		}
+	}
+}
+
+// ioNopCloser adapts a reader for http.Response.Body without pulling io into
+// every call site.
+func ioNopCloser(r *strings.Reader) *readCloser { return &readCloser{r: r} }
+
+type readCloser struct{ r *strings.Reader }
+
+func (rc *readCloser) Read(p []byte) (int, error) { return rc.r.Read(p) }
+func (rc *readCloser) Close() error               { return nil }
+
+func aggregateForTest(c *gin.Context, resp *http.Response) ([]byte, *dto.Usage, *types.NewAPIError) {
+	info, infoErr := relaycommon.GenRelayInfo(c, types.RelayFormatOpenAI, &dto.GeneralOpenAIRequest{Model: "gpt-test"}, nil)
+	if infoErr != nil {
+		panic(infoErr)
+	}
+	info.RelayMode = relayconstant.RelayModeChatCompletions
+	body, usage, err := AggregateSSEResponse(c, resp, info)
+	return body, usage, err
+}
