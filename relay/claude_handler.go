@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
@@ -182,7 +183,18 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		// to fold and the flag would wrongly mark the archive as streamed.
 		info.ForceUpstreamStream = false
 	}
+	upstreamStreamed := info.ForceUpstreamStream
 	responseBodyForDump := helper.PeekResponseBodyForDump(httpResp, info)
+	// A forced stream is SSE, which does not parse as JSON. The archive wants the
+	// message the client ended up with, so aggregate a copy before the adaptor
+	// consumes the body.
+	if upstreamStreamed && responseBodyForDump != nil {
+		if aggregated, aggregateErr := helper.AggregateAnthropicStream(bytes.NewReader(responseBodyForDump)); aggregateErr == nil {
+			if marshalled, marshalErr := common.Marshal(aggregated); marshalErr == nil {
+				responseBodyForDump = marshalled
+			}
+		}
+	}
 	usage, newAPIError := adaptor.DoResponse(c, httpResp, info)
 	if newAPIError != nil {
 		// reset status code 重置状态码
@@ -191,6 +203,11 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 	}
 
 	service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), nil)
-	helper.DumpResponse(c, info, responseBodyForDump, usage, info.IsStream)
+	// The adaptor may fold an upstream stream into a single JSON body, which flips
+	// IsStream. The archive should still record what the wire actually did.
+	if upstreamStreamed {
+		info.ForceUpstreamStream = true
+	}
+	helper.DumpResponse(c, info, responseBodyForDump, usage, info.IsStream || upstreamStreamed)
 	return nil
 }
