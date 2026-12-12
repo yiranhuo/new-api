@@ -269,25 +269,6 @@ func upgradeReleaseBase(version string) string {
 	return fmt.Sprintf("https://github.com/%s/releases/download/%s/", UpgradeSigningRepo, version)
 }
 
-// upgradeAssetName is the artifact name the release workflow publishes for this
-// platform. It must stay in sync with .github/workflows/release.yml.
-func upgradeAssetName() string {
-	arch := runtime.GOARCH
-	switch runtime.GOOS {
-	case "linux":
-		if arch == "amd64" {
-			return "new-api"
-		}
-		return "new-api-" + arch
-	case "darwin":
-		return "new-api-macos"
-	case "windows":
-		return "new-api.exe"
-	default:
-		return "new-api-" + runtime.GOOS
-	}
-}
-
 // upgradeChecksumAssetName is the checksums file for this platform.
 func upgradeChecksumAssetName() string {
 	switch runtime.GOOS {
@@ -343,6 +324,68 @@ func redactUpgradeURL(raw string) string {
 	return raw
 }
 
+// publishedAssetName picks this platform's artifact out of a release listing.
+// Names carry the tag (`new-api-v1.0.0-rc.53-bree.22`,
+// `new-api-arm64-<tag>`), so exact-name matching is impossible; the architecture
+// is matched structurally instead. linux/amd64 is the bare `new-api-<tag>`
+// form, every other architecture prefixes it. Windows ships `.exe`, macOS is
+// `new-api-macos-<tag>`.
+func publishedAssetName(listing []byte, arch string) (string, bool) {
+	if arch == "" {
+		return "", false
+	}
+	var exact string
+	for _, line := range strings.Split(string(listing), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 || len(fields[0]) != 64 {
+			continue
+		}
+		name := strings.TrimPrefix(fields[1], "*")
+		if !releaseAssetMatches(name, arch) {
+			continue
+		}
+		// Prefer the exact shape for the requested architecture. On amd64 the
+		// bare form is the canonical one; on arm64 the arch-prefixed form wins
+		// because the bare name would also match nothing useful here.
+		if strings.HasPrefix(name, "new-api-"+arch+"-") || arch == "amd64" {
+			return name, true
+		}
+		if exact == "" {
+			exact = name
+		}
+	}
+	if exact != "" {
+		return exact, true
+	}
+	return "", false
+}
+
+// releaseAssetMatches reports whether a published artifact belongs to arch.
+// The bare `new-api-<tag>` form is the linux/amd64 build; every other
+// architecture prefixes it. macOS and Windows artifacts carry a separate prefix
+// or suffix and must never match a linux swap target.
+func releaseAssetMatches(name string, arch string) bool {
+	if arch == "" || !strings.HasPrefix(name, "new-api-") {
+		return false
+	}
+	if strings.HasPrefix(name, "new-api-macos-") || strings.HasSuffix(name, ".exe") {
+		return false
+	}
+	if !strings.Contains(name, "-v") && !strings.Contains(name, "-bree") {
+		return false
+	}
+	if strings.HasPrefix(name, "new-api-"+arch+"-") {
+		return true
+	}
+	// A different known architecture must not fall through to the bare form.
+	for _, other := range []string{"arm64", "386", "riscv64", "mips64", "loong64"} {
+		if strings.HasPrefix(name, "new-api-"+other+"-") {
+			return false
+		}
+	}
+	return arch == "amd64"
+}
+
 // parseChecksums pulls the expected digest for one file name out of a
 // `<sha256>  <name>` listing.
 func parseChecksums(listing []byte, asset string) (string, bool) {
@@ -382,17 +425,26 @@ func InstallUpgrade(ctx context.Context, version string, requestedBy string) err
 		client = &http.Client{Timeout: 5 * time.Minute}
 	}
 
-	asset := upgradeAssetName()
 	checksumAsset := upgradeChecksumAssetName()
 	base := upgradeReleaseBase(version)
 	checksumURL := base + checksumAsset
-	assetURL := base + asset
 
 	checksums, err := fetchWithLimit(ctx, client, checksumURL, 1<<20)
 	if err != nil {
 		setUpgradePhase(UpgradePhaseFailed, err.Error())
 		return fmt.Errorf("download checksums: %w", err)
 	}
+	// The release workflow stamps the tag into every artifact name, so the file
+	// we need varies per release. Resolve it from the release's own listing
+	// instead of guessing: a hard-coded name never matches and every install
+	// fails with "has no checksum for <asset>".
+	asset, ok := publishedAssetName(checksums, runtime.GOARCH)
+	if !ok {
+		err := fmt.Errorf("release %s does not publish a %s artifact", version, runtime.GOARCH)
+		setUpgradePhase(UpgradePhaseFailed, err.Error())
+		return err
+	}
+	assetURL := base + asset
 	expected, ok := parseChecksums(checksums, asset)
 	if !ok {
 		// A missing digest always blocks the install: an unverified binary is

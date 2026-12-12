@@ -22,10 +22,7 @@ func TestParseChecksums(t *testing.T) {
 	}
 }
 
-func TestUpgradeAssetName(t *testing.T) {
-	if name := upgradeAssetName(); name == "" {
-		t.Fatalf("asset name must not be empty")
-	}
+func TestUpgradeChecksumAssetName(t *testing.T) {
 	if name := upgradeChecksumAssetName(); name == "" {
 		t.Fatalf("checksum asset name must not be empty")
 	}
