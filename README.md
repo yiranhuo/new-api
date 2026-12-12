@@ -14,6 +14,19 @@
   <a href="./README.ja.md">日本語</a>
 </p>
 
+> [!NOTE]
+> This is a fork of [new-api](https://github.com/QuantumNous/new-api) maintained at
+> [yiranhuo/new-api](https://github.com/yiranhuo/new-api). It ships its own builds and
+> reports updates from its own releases.
+>
+> - **Stream upstream, aggregate downstream** — under *System Settings → Operations*, a
+>   non-stream chat request can be sent upstream as SSE and folded back into one JSON
+>   reply, so an upstream behind a proxy stops idling until it gets killed (Cloudflare
+>   524). Toggle: `force_upstream_stream.enabled`, with channel and model filters.
+> - **Update source** — `web/src/features/system-update/repo.ts` names this repository.
+>   Point it elsewhere by building with `VITE_UPDATE_REPO=owner/name`.
+> - **Rebasing on upstream** — `HACKS.md` lists every local patch and its search anchor.
+
 <p align="center">
   <a href="https://raw.githubusercontent.com/Calcium-Ion/new-api/main/LICENSE">
     <img src="https://img.shields.io/github/license/Calcium-Ion/new-api?color=brightgreen" alt="license">
