@@ -32,7 +32,10 @@ func ShouldForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) bool {
 	if channelExcluded(settings.ExcludeChannels, info.ChannelId) {
 		return false
 	}
-	if !modelIncluded(settings.IncludeModels, info.OriginModelName, info.UpstreamModelName) {
+	// UpstreamModelName lives on the attempt-scoped ChannelMeta, which
+	// InitChannelMeta only fills in after channel selection; the accessor keeps
+	// a half-initialised RelayInfo from panicking on the embedded struct.
+	if !modelIncluded(settings.IncludeModels, info.OriginModelName, info.GetUpstreamModelName()) {
 		return false
 	}
 	// Only the plain chat/completions shape has an aggregator. Other relay modes

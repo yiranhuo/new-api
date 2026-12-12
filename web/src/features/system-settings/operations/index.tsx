@@ -67,6 +67,16 @@ const defaultOperationsSettings: OperationsSettings = {
   'force_upstream_stream.enabled': false,
   'force_upstream_stream.exclude_channels': [],
   'force_upstream_stream.include_models': [],
+  'gateway_signature.enabled': false,
+  'gateway_signature.profile': 'claude',
+  'gateway_signature.groups': [],
+  'gateway_signature.channels': [],
+  'request_dump.enabled': false,
+  'request_dump.directory': './logs/request-dump',
+  'request_dump.channels': [],
+  'request_dump.groups': [],
+  'request_dump.max_body_bytes': 1048576,
+  'request_dump.include_usage': true,
 }
 
 export function OperationsSettings() {

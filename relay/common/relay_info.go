@@ -94,6 +94,10 @@ type RelayInfo struct {
 	isFirstResponse   bool
 	//SendLastReasoningResponse bool
 	IsStream bool
+	// ClientStreamRequested records the caller's own choice, taken before any
+	// compatibility rewrite can flip IsStream. Diagnostics compare it against
+	// IsStream to show what the gateway actually asked the upstream for.
+	ClientStreamRequested bool
 	// ForceUpstreamStream records that the outbound body asked for SSE on the
 	// client's behalf, so the response must be aggregated before it is written.
 	// It is never set by a client that asked for a stream.
@@ -664,6 +668,10 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 		RequestURLPath:  c.Request.URL.String(),
 		RequestHeaders:  cloneRequestHeaders(c),
 		IsStream:        isStream,
+		// Captured here, before any compatibility rewrite and before the
+		// upstream content type can flip IsStream, so diagnostics can always
+		// tell the caller's choice apart from the gateway's.
+		ClientStreamRequested: isStream,
 
 		StartTime:         startTime,
 		FirstResponseTime: startTime.Add(-time.Second),

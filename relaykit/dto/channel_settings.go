@@ -39,6 +39,10 @@ type ChannelSettings struct {
 	// RequestPlugins lists the request plugin instances the channel binds,
 	// by instance id, in run order.
 	RequestPlugins []string `json:"request_plugins,omitempty"`
+	// TLSFingerprintProfile overrides the gateway TLS fingerprint for this
+	// channel. Empty follows the global gateway_signature setting; "off"
+	// disables impersonation for the channel even when the global switch is on.
+	TLSFingerprintProfile string `json:"tls_fingerprint_profile,omitempty"`
 }
 
 // BindsTaskPlugin reports whether the channel is bound to the task plugin,

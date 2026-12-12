@@ -401,6 +401,16 @@ export type OperationsSettings = {
   'force_upstream_stream.enabled': boolean
   'force_upstream_stream.exclude_channels': number[]
   'force_upstream_stream.include_models': string[]
+  'gateway_signature.enabled': boolean
+  'gateway_signature.profile': string
+  'gateway_signature.groups': string[]
+  'gateway_signature.channels': number[]
+  'request_dump.enabled': boolean
+  'request_dump.directory': string
+  'request_dump.channels': number[]
+  'request_dump.groups': string[]
+  'request_dump.max_body_bytes': number
+  'request_dump.include_usage': boolean
 }
 
 export type SecuritySettings = {

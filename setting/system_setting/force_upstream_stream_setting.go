@@ -13,8 +13,9 @@ import (
 // Asking for SSE keeps the connection busy, and the gateway folds the chunks
 // back into the single JSON document the client asked for.
 //
-// The switch is off by default: only an installation that talks to such an
-// upstream wants the extra hop, and the hop costs latency for short requests.
+// The switch is on by default: a stuck non-stream request costs the caller a
+// full timeout, while the extra hop only costs a little latency on short ones.
+// Operators can still turn it off globally, per channel, or per model.
 type ForceUpstreamStreamSettings struct {
 	// Enabled turns the rewrite on.
 	Enabled bool `json:"enabled"`
@@ -29,7 +30,7 @@ type ForceUpstreamStreamSettings struct {
 }
 
 var defaultForceUpstreamStreamSettings = ForceUpstreamStreamSettings{
-	Enabled:         false,
+	Enabled:         true,
 	ExcludeChannels: []int{},
 	IncludeModels:   []string{},
 }

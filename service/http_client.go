@@ -15,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/service/tlsfp"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 
 	"golang.org/x/net/proxy"
@@ -340,11 +341,53 @@ func newTransportFactory(proxyURL *url.URL, tlsConfig *tls.Config) (func() *http
 	}, nil
 }
 
+// dialerTestSeam lets tests observe which fingerprint the factory installed.
+var dialerTestSeam func(profile string)
+
+// newFingerprintedTransportFactory wraps factory so every transport it builds
+// dials TLS through the impersonated ClientHello named by profile.
+//
+// The proxy URL is handed to the dialer rather than left on the transport:
+// Transport.Proxy is HTTP-CONNECT aware and would run its own handshake, which
+// is exactly the fingerprint we are trying to hide.
+func newFingerprintedTransportFactory(proxyURL *url.URL, tlsConfig *tls.Config, profile string) (func() *http.Transport, error) {
+	proxyString := ""
+	if proxyURL != nil {
+		proxyString = proxyURL.String()
+	}
+	insecure := tlsConfig != nil && tlsConfig.InsecureSkipVerify
+	dialer, err := tlsfp.GetDialer(proxyString, profile, insecure)
+	if err != nil {
+		return nil, err
+	}
+	if dialer != nil && dialerTestSeam != nil {
+		dialerTestSeam(profile)
+	}
+	factory, err := newTransportFactory(proxyURL, tlsConfig)
+	if err != nil {
+		return nil, err
+	}
+	return func() *http.Transport {
+		transport := factory()
+		// Proxy is resolved by the dialer, not the transport, so the CONNECT
+		// tunnel does not perform its own (default) TLS handshake.
+		transport.Proxy = nil
+		tlsfp.InstallOnTransport(transport, dialer)
+		return transport
+	}, nil
+}
+
 func newHTTPClientFromPolicy(policy HTTPTransportPolicy, proxyURL *url.URL, tlsConfig *tls.Config) (*http.Client, error) {
 	if policy.TLSInsecureSkipVerify {
 		tlsConfig = common.InsecureTLSConfig
 	}
-	factory, err := newTransportFactory(proxyURL, tlsConfig)
+	var factory func() *http.Transport
+	var err error
+	if policy.TLSFingerprintProfile != "" {
+		factory, err = newFingerprintedTransportFactory(proxyURL, tlsConfig, policy.TLSFingerprintProfile)
+	} else {
+		factory, err = newTransportFactory(proxyURL, tlsConfig)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -149,6 +149,11 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			return newAPIError
 		}
 
+		// Archive the prompt the caller sent before any compatibility rewrite, so
+		// the dump records what the client asked for rather than what the gateway
+		// decided to send. Runs only when an operator turned the dump on.
+		helper.DumpRequest(c, info, jsonData)
+
 		// Compatibility rewrite: ask the upstream for SSE and fold the chunks
 		// back into the JSON body the client asked for. Must run after the
 		// plugin hooks (they may set `stream` themselves) and before the body is
@@ -230,5 +235,10 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	} else {
 		service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), nil)
 	}
+	// `usage` is the billed accounting produced above, so the archive records
+	// exactly what the caller was charged. upstreamStream is read from the
+	// rewrite flag; IsStream may already have been flipped back to false by the
+	// aggregation branch, which is what the client saw, not what we sent.
+	helper.DumpResponse(c, info, nil, usage, info.ForceUpstreamStream)
 	return nil
 }

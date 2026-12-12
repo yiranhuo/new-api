@@ -17,6 +17,9 @@ type HTTPTransportPolicy struct {
 	Protocol              string // dto.HTTPProtocolAuto or dto.HTTPProtocolHTTP1
 	Shards                int    // 1..dto.MaxHTTP2ConnectionShards
 	TLSInsecureSkipVerify bool
+	// TLSFingerprintProfile is the resolved ClientHello to impersonate. Empty
+	// means "dial with the standard library", which is the default.
+	TLSFingerprintProfile string
 }
 
 var httpTransportPolicyWarnings sync.Map
@@ -71,6 +74,7 @@ func NormalizeHTTPTransportPolicy(settings dto.ChannelSettings) HTTPTransportPol
 	if policy.Shards < 1 {
 		policy.Shards = 1
 	}
+	policy.TLSFingerprintProfile = resolveTLSFingerprintProfile(settings)
 	return policy
 }
 
@@ -86,7 +90,7 @@ func warnHTTPTransportPolicyOnce(field, value string) {
 }
 
 func (p HTTPTransportPolicy) cacheKeyPart() string {
-	return fmt.Sprintf("%s|%d|%t", p.Protocol, p.Shards, p.TLSInsecureSkipVerify)
+	return fmt.Sprintf("%s|%d|%t|%s", p.Protocol, p.Shards, p.TLSInsecureSkipVerify, p.TLSFingerprintProfile)
 }
 
 func (p HTTPTransportPolicy) String() string {

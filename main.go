@@ -65,6 +65,9 @@ func main() {
 	}
 
 	common.SysLog(common.LogText("New API %s started", common.Version))
+	// A self-upgrade replaces the binary and exits; the restarted process lands
+	// here. Writing the ready marker tells the operator the new build runs.
+	service.WriteUpgradeReadyMarker()
 	if os.Getenv("GIN_MODE") != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}

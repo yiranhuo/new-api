@@ -536,7 +536,19 @@ func keepUpstreamRedirectResponse(_ *http.Request, _ []*http.Request) error {
 }
 
 func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http.Response, error) {
-	client, err := service.GetHttpClientWithProxySettings(info.ChannelSetting.Proxy, info.ChannelSetting)
+	channelSetting := info.ChannelSetting
+	// The transport caches one client per (proxy, policy). The group filter has
+	// to be evaluated per request, so when the impersonation is configured to a
+	// group subset we resolve it here and fall back to a plain client for users
+	// outside that subset.
+	if profile := channelSetting.TLSFingerprintProfile; profile != "" {
+		group := relayGroupForFingerprint(info)
+		if service.TLSFingerprintForGroup(profile, group) == "" ||
+			service.TLSFingerprintForChannel(profile, info.ChannelId) == "" {
+			channelSetting.TLSFingerprintProfile = ""
+		}
+	}
+	client, err := service.GetHttpClientWithProxySettings(channelSetting.Proxy, channelSetting)
 	if err != nil {
 		return nil, fmt.Errorf("new proxy http client failed: %w", err)
 	}
@@ -547,7 +559,7 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	relayClient := *client
 	relayClient.CheckRedirect = keepUpstreamRedirectResponse
 	if common2.DebugEnabled && req != nil && req.URL != nil {
-		policy := service.NormalizeHTTPTransportPolicy(info.ChannelSetting)
+		policy := service.NormalizeHTTPTransportPolicy(channelSetting)
 		logger.LogDebug(c, "http transport select: host=%s protocol=%s shards=%d policy=%s",
 			req.URL.Host,
 			policy.Protocol,
@@ -644,4 +656,17 @@ func newTaskAPIRequest(c *gin.Context, fullRequestURL string, requestBody io.Rea
 		return nil, errors.New("task client request is missing")
 	}
 	return http.NewRequestWithContext(c.Request.Context(), c.Request.Method, fullRequestURL, requestBody)
+}
+
+// relayGroupForFingerprint returns the group the request is billed to. The
+// transport layer has no notion of users, so the group filter for the
+// impersonated handshake is evaluated here where the identity is known.
+func relayGroupForFingerprint(info *common.RelayInfo) string {
+	if info == nil {
+		return ""
+	}
+	if info.UsingGroup != "" {
+		return info.UsingGroup
+	}
+	return info.UserGroup
 }

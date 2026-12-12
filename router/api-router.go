@@ -358,6 +358,19 @@ func SetApiRouter(router *gin.Engine) {
 			systemInfoRoute.DELETE("/instances/:node_name", controller.DeleteStaleSystemInstance)
 		}
 
+		// Self upgrade: inspect, stage a release, swap and restart, roll back.
+		// Root only: installing a binary is the most privileged action the API
+		// exposes.
+		upgradeRoute := apiRouter.Group("/upgrade")
+		upgradeRoute.Use(middleware.RootAuth())
+		{
+			upgradeRoute.GET("/status", controller.GetUpgradeStatus)
+			upgradeRoute.POST("/install", controller.InstallUpgrade)
+			upgradeRoute.POST("/restart", controller.RestartForUpgrade)
+			upgradeRoute.POST("/rollback", controller.RollbackToPrevious)
+			upgradeRoute.POST("/confirm", controller.ConfirmUpgradeReady)
+		}
+
 		dataRoute := apiRouter.Group("/data")
 		dataRoute.GET("/perf-metrics/summary", middleware.DisableCache(), middleware.AdminAuth(), controller.GetDashboardPerfMetricsSummary)
 		dataRoute.GET("/", middleware.AdminAuth(), controller.GetAllQuotaDates)

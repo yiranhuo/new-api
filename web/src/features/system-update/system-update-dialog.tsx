@@ -27,6 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatTimestampToDate } from '@/lib/format'
 
 import { getSystemReleaseUrl, parseSystemVersion } from './releases'
+import { UpgradeInstallPanel } from './upgrade-install-panel'
 import {
   getUpdateErrorMessage,
   type useSystemUpdate,
@@ -156,6 +157,9 @@ export function SystemUpdateDialog(props: SystemUpdateDialogProps) {
           {statusText}
         </p>
       )}
+      <div className='rounded-lg border p-4'>
+        <UpgradeInstallPanel targetVersion={release?.tag_name ?? null} />
+      </div>
       {!update.online && (
         <Alert>
           <AlertDescription>

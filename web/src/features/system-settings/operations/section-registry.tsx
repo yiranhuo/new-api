@@ -21,6 +21,8 @@ import { EmailSettingsSection } from '../integrations/email-settings-section'
 import { MonitoringSettingsSection } from '../integrations/monitoring-settings-section'
 import { WorkerSettingsSection } from '../integrations/worker-settings-section'
 import { ForceUpstreamStreamSection } from '../maintenance/force-upstream-stream-section'
+import { GatewaySignatureSection } from '../maintenance/gateway-signature-section'
+import { RequestDumpSection } from '../maintenance/request-dump-section'
 import { LogSettingsSection } from '../maintenance/log-settings-section'
 import { PerformanceSection } from '../maintenance/performance-section'
 import { UpdateCheckerSection } from '../maintenance/update-checker-section'
@@ -153,6 +155,41 @@ const OPERATIONS_SECTIONS = [
             settings['force_upstream_stream.exclude_channels'] ?? [],
           'force_upstream_stream.include_models':
             settings['force_upstream_stream.include_models'] ?? [],
+        }}
+      />
+    ),
+  },
+  {
+    id: 'gateway-signature',
+    titleKey: 'Gateway signature',
+    build: (settings: OperationsSettings) => (
+      <GatewaySignatureSection
+        defaultValues={{
+          'gateway_signature.enabled':
+            settings['gateway_signature.enabled'] ?? false,
+          'gateway_signature.profile':
+            settings['gateway_signature.profile'] ?? 'claude',
+          'gateway_signature.groups': settings['gateway_signature.groups'] ?? [],
+          'gateway_signature.channels':
+            settings['gateway_signature.channels'] ?? [],
+        }}
+      />
+    ),
+  },
+  {
+    id: 'request-dump',
+    titleKey: 'Request archive',
+    build: (settings: OperationsSettings) => (
+      <RequestDumpSection
+        defaultValues={{
+          'request_dump.enabled': settings['request_dump.enabled'] ?? false,
+          'request_dump.directory': settings['request_dump.directory'] ?? './logs/request-dump',
+          'request_dump.channels': settings['request_dump.channels'] ?? [],
+          'request_dump.groups': settings['request_dump.groups'] ?? [],
+          'request_dump.max_body_bytes':
+            settings['request_dump.max_body_bytes'] ?? 1048576,
+          'request_dump.include_usage':
+            settings['request_dump.include_usage'] ?? true,
         }}
       />
     ),
