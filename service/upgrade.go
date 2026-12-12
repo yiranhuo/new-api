@@ -359,6 +359,62 @@ func parseChecksums(listing []byte, asset string) (string, bool) {
 	return "", false
 }
 
+// publishedAssetName returns the file this release publishes for the platform.
+//
+// The release workflow stamps the tag into the file name: new-api-<tag> for
+// linux/amd64, new-api-<arch>-<tag> for other linux builds, new-api-macos-<tag>
+// and new-api-<tag>.exe for windows. Matching therefore splits on dashes rather
+// than comparing whole names, and trusts the name over the host: the release is
+// what ships, so the release decides what it is called.
+func publishedAssetName(listing []byte, arch string) (string, bool) {
+	for _, name := range checksumAssetNames(listing) {
+		if releaseAssetMatches(name, arch) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// checksumAssetNames lists every file name a checksum listing mentions.
+func checksumAssetNames(listing []byte) []string {
+	names := make([]string, 0, 8)
+	for _, line := range strings.Split(string(listing), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			continue
+		}
+		names = append(names, strings.TrimPrefix(fields[1], "*"))
+	}
+	return names
+}
+
+// releaseAssetMatches decides whether name is this platform's build.
+func releaseAssetMatches(name, arch string) bool {
+	if !strings.HasPrefix(name, "new-api") || strings.HasPrefix(name, "checksums") {
+		return false
+	}
+	// Windows builds are the only ones carrying the .exe suffix.
+	hasExe := strings.HasSuffix(name, ".exe")
+	rest := strings.TrimSuffix(name[len("new-api"):], ".exe")
+	rest = strings.TrimPrefix(rest, "-")
+
+	platform := ""
+	if tokens := strings.Split(rest, "-"); tokens[0] != "" {
+		if !strings.HasPrefix(tokens[0], "v") {
+			platform = tokens[0]
+		}
+	}
+	switch platform {
+	case "":
+		// No platform token: the single untagged build, linux/amd64.
+		return !hasExe && arch == "amd64"
+	case "macos", "windows":
+		return runtime.GOOS == platform
+	default:
+		return platform == arch
+	}
+}
+
 // InstallUpgrade downloads, verifies and stages a release asset, then asks for a
 // restart. It does not return until the staging is on disk.
 func InstallUpgrade(ctx context.Context, version string, requestedBy string) error {
@@ -377,21 +433,32 @@ func InstallUpgrade(ctx context.Context, version string, requestedBy string) err
 	}
 
 	setUpgradePhase(UpgradePhaseDownloading, "")
-	client := GetHttpClient()
-	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Minute}
+	// A bare http.Client carries no CA bundle, and a minimal container image
+	// often ships none, so the HTTPS fetch of the checksum file would fail
+	// certificate validation. Borrow the gateway transport, which carries the
+	// resolved roots and the configured proxy.
+	client := &http.Client{Timeout: 5 * time.Minute}
+	if pooled := GetHttpClient(); pooled != nil && pooled.Transport != nil {
+		client.Transport = pooled.Transport
 	}
 
-	asset := upgradeAssetName()
 	checksumAsset := upgradeChecksumAssetName()
 	base := upgradeReleaseBase(version)
 	checksumURL := base + checksumAsset
-	assetURL := base + asset
 
 	checksums, err := fetchWithLimit(ctx, client, checksumURL, 1<<20)
 	if err != nil {
 		setUpgradePhase(UpgradePhaseFailed, err.Error())
 		return fmt.Errorf("download checksums: %w", err)
+	}
+	// The workflow stamps the tag into the asset name, so the concrete file name
+	// is read from this release's own listing rather than assumed.
+	asset, ok := publishedAssetName(checksums, runtime.GOARCH)
+	if !ok {
+		err := fmt.Errorf("release %s has no %s/%s build in its checksum listing",
+			version, runtime.GOOS, runtime.GOARCH)
+		setUpgradePhase(UpgradePhaseFailed, err.Error())
+		return err
 	}
 	expected, ok := parseChecksums(checksums, asset)
 	if !ok {
@@ -401,6 +468,7 @@ func InstallUpgrade(ctx context.Context, version string, requestedBy string) err
 		setUpgradePhase(UpgradePhaseFailed, err.Error())
 		return err
 	}
+	assetURL := base + asset
 
 	payload, err := fetchWithLimit(ctx, client, assetURL, maxUpgradeAssetBytes)
 	if err != nil {
