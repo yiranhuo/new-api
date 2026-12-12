@@ -73,6 +73,10 @@ func GetStatus(c *gin.Context) {
 		"turnstile_site_key":          common.TurnstileSiteKey,
 		"docs_link":                   operation_setting.GetGeneralSetting().DocsLink,
 		"quota_per_unit":              common.QuotaPerUnit,
+		// The unit the console divides log cost fields by. Mirrors quota_per_unit
+		// so an upstream-cost snapshot stays readable after an operator changes
+		// the quota scale (history keeps its own divisor in each log row).
+		"upstream_cost_quota_per_unit": common.QuotaPerUnit,
 		// 兼容旧前端：保留 display_in_currency，同时提供新的 quota_display_type
 		"display_in_currency":           operation_setting.IsCurrencyDisplay(),
 		"quota_display_type":            operation_setting.GetQuotaDisplayType(),

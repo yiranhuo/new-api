@@ -155,6 +155,12 @@ type ChannelOtherSettings struct {
 	// off, keyed by route (see pluginkit.RelayRouteKey). Only entries that
 	// differ from the route's default are kept.
 	PluginRoutes map[string]bool `json:"plugin_routes,omitempty"`
+	// UpstreamPriceRatio is what this upstream charges us, as a multiple of the
+	// model's base price: 0.85 means the upstream bills us 85% of list, 1.3 means
+	// it adds a 30% markup. Zero means "not configured" and leaves usage logs
+	// with no cost figure. It only affects what the console reports as cost; the
+	// amount charged to users comes from the model/group ratios as before.
+	UpstreamPriceRatio float64 `json:"upstream_price_ratio,omitempty"`
 }
 
 func (s *ChannelOtherSettings) IsOpenRouterEnterprise() bool {

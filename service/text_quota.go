@@ -397,6 +397,18 @@ func usageSemanticFromUsage(relayInfo *relaycommon.RelayInfo, usage *dto.Usage) 
 	return "openai"
 }
 
+// attachUpstreamCostInfo records what the upstream charged us for this request.
+// The figure is derived from the channel's upstream_price_ratio and the amount
+// we billed the user before group markup, so it follows the same quota scale
+// the console prints. Nothing is written when the channel has no multiplier.
+func attachUpstreamCostInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, summary textQuotaSummary, other *model.LogOther) {
+	if relayInfo == nil || other == nil {
+		return
+	}
+	ChannelUpstreamMultiplier(relayInfo, relayInfo.ChannelId)
+	AttachUpstreamCostQuota(other, relayInfo, summary.Quota, summary.GroupRatio)
+}
+
 func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.Usage, extraContent []*common.Message) {
 	originUsage := usage
 	billingUsage := effectiveBillingUsage(usage)
@@ -541,6 +553,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 	}
 
 	attachQuotaSaturation(ctx, relayInfo, other)
+	attachUpstreamCostInfo(ctx, relayInfo, summary, other)
 
 	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
 		ChannelId:        relayInfo.ChannelId,

@@ -78,6 +78,52 @@ function ToolSurchargeMarker() {
   )
 }
 
+interface LogUpstreamCostProps {
+  other: LogOtherData | null
+}
+
+/**
+ * The upstream's own charge for the request, shown next to the billed amount.
+ * Rendered from the snapshot the relay wrote when it settled the quota, so the
+ * number never shifts when a channel's multiplier is edited later.
+ *
+ * Visibility follows the log row itself: the value lives in the log's public
+ * metadata because it describes the channel the request ran on, not our margin.
+ */
+export function LogUpstreamCost(props: LogUpstreamCostProps) {
+  const { t } = useTranslation()
+  const cost = props.other?.upstream_cost_quota
+  if (typeof cost !== 'number' || cost < 0) {
+    return null
+  }
+  const ratio = props.other?.upstream_price_ratio
+  const label =
+    typeof ratio === 'number' && ratio > 0
+      ? t('Upstream cost ({{ratio}}x)', { ratio: ratio })
+      : t('Upstream cost')
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <StatusBadge
+              type='badge'
+              variant='neutral'
+              size='lg'
+              copyable={false}
+              className='border-border/60 text-muted-foreground rounded-md border bg-transparent font-medium tabular-nums'
+            >
+              <span className='whitespace-nowrap'>{formatLogQuota(cost)}</span>
+            </StatusBadge>
+          }
+        />
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
+
 export function LogCostDisplay(props: LogCostDisplayProps) {
   const { t } = useTranslation()
   const isSubscription = props.other?.billing_source === 'subscription'

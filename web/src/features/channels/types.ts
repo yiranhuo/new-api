@@ -151,6 +151,13 @@ export interface ChannelOtherSettings {
   advanced_custom?: AdvancedCustomConfig
   /** The values of the bound plugin's channel settings (type 61). */
   plugin_config?: Record<string, unknown>
+  /**
+   * What this upstream charges us, as a multiple of the model's base price.
+   * 0.85 = upstream bills 85% of list, 1.3 = upstream adds 30%. Empty/0 means
+   * "not configured" and usage logs then carry no cost figure. It only affects
+   * the cost shown in logs; users are still billed by model/group ratios.
+   */
+  upstream_price_ratio?: number
 }
 
 export interface AdvancedCustomConfig {

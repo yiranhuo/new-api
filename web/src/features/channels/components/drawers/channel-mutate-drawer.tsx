@@ -41,6 +41,7 @@ import {
   Settings,
   SlidersHorizontal,
   Wand2,
+  TrendingUp,
 } from 'lucide-react'
 import {
   type ComponentProps,
@@ -357,6 +358,7 @@ const SENSITIVE_FORM_FIELDS = [
   'upstream_model_update_check_enabled',
   'upstream_model_update_auto_sync_enabled',
   'upstream_model_update_ignored_models',
+  'upstream_price_ratio',
   'plugin_config',
   'plugin_routes',
   'plugin_config_draft',
@@ -2441,6 +2443,45 @@ export function ChannelMutateDrawer({
           </FormItem>
         )}
       />
+    </div>
+  )
+
+  const upstreamPriceRatioFields = (
+    <div
+      role='group'
+      aria-label={t('Upstream Cost Settings')}
+      className='flex flex-col gap-4'
+    >
+      <CardHeading
+        title={t('Upstream Cost Settings')}
+        icon={<TrendingUp className='h-4 w-4' />}
+        iconTone='info'
+      />
+      <fieldset disabled={sensitiveLocked} className='disabled:opacity-60'>
+        <FormField
+          control={form.control}
+          name='upstream_price_ratio'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{t('Upstream price ratio')}</FormLabel>
+              <FormControl>
+                <Input
+                  inputMode='decimal'
+                  placeholder={t('e.g., 0.85 for 85% of list price, 1.3 for a 30% markup')}
+                  {...field}
+                  value={field.value ?? ''}
+                />
+              </FormControl>
+              <FormDescription>
+                {t(
+                  'What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.'
+                )}
+              </FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </fieldset>
     </div>
   )
 
@@ -5081,6 +5122,7 @@ export function ChannelMutateDrawer({
                 {tlsInsecureSkipVerifyFields}
               </fieldset>
             </div>
+            {upstreamPriceRatioFields}
             {upstreamModelDetectionFields}
             {notesFields}
           </>

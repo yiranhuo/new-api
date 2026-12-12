@@ -95,6 +95,10 @@ const CONFIGURATION_BLOCKS = {
       'disable_task_polling_sleep',
     ],
   },
+  upstreamPriceRatio: {
+    section: 'other',
+    fields: ['upstream_price_ratio'],
+  },
   upstreamModelDetection: {
     section: 'other',
     fields: [
@@ -207,6 +211,9 @@ export function getChannelConfigurationState(
         values.upstream_model_update_auto_sync_enabled ||
         values.upstream_model_update_ignored_models?.trim()
       ),
+    upstreamPriceRatio: Boolean(
+      String(values.upstream_price_ratio ?? '').trim()
+    ),
     internalNotes: Boolean(values.tag?.trim() || values.remark?.trim()),
   }
   const blocks = {} as Record<

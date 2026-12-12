@@ -74,7 +74,7 @@ import {
 } from '../../lib/utils'
 import type { LogOtherData } from '../../types'
 import { DetailsDialog } from '../dialogs/details-dialog'
-import { LogCostDisplay } from '../log-cost-display'
+import { LogCostDisplay, LogUpstreamCost } from '../log-cost-display'
 import { ModelBadge } from '../model-badge'
 import { RequestPluginLogMarker } from '../request-plugin-record'
 import { TimingMetricsCell, StreamTpsCell } from '../timing-metrics-cell'
@@ -786,11 +786,14 @@ export function useCommonLogsColumns(
           const quota = row.getValue('quota') as number
           const other = parseLogOther(log.other)
           return (
-            <LogCostDisplay
-              quota={quota}
-              other={other}
-              showBillingSource={showBillingSource}
-            />
+            <div className='flex flex-col items-start gap-0.5'>
+              <LogCostDisplay
+                quota={quota}
+                other={other}
+                showBillingSource={showBillingSource}
+              />
+              <LogUpstreamCost other={other} />
+            </div>
           )
         },
       },

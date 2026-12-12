@@ -117,6 +117,12 @@ type RelayInfo struct {
 	RequestURLPath     string
 	RequestHeaders     map[string]string
 	ShouldIncludeUsage bool
+	// ChannelUpstreamMultiplier is the channel's upstream_price_ratio snapshot.
+	// It only feeds the cost figure written to usage logs; user billing still
+	// comes from the model and group ratios. Resolved once per attempt so
+	// settlement and logging cannot disagree.
+	ChannelUpstreamMultiplier         float64
+	ChannelUpstreamMultiplierResolved bool
 	DisablePing        bool // 是否禁止向下游发送自定义 Ping
 	ClientWs           *websocket.Conn
 	TargetWs           *websocket.Conn
@@ -301,6 +307,10 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	// A retry on another channel may opt out of the rewrite; the hook sets it
 	// again when the new attempt rewrites its body.
 	info.ForceUpstreamStream = false
+	// The cost multiplier belongs to the channel; a retry on another channel
+	// must resolve it again rather than inherit the previous one.
+	info.ChannelUpstreamMultiplier = 0
+	info.ChannelUpstreamMultiplierResolved = false
 	channelType := common.GetContextKeyInt(c, constant.ContextKeyChannelType)
 	paramOverride := common.GetContextKeyStringMap(c, constant.ContextKeyChannelParamOverride)
 	headerOverride := common.GetContextKeyStringMap(c, constant.ContextKeyChannelHeaderOverride)

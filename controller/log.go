@@ -219,9 +219,11 @@ func GetLogsStat(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"quota": stat.Quota,
-			"rpm":   stat.Rpm,
-			"tpm":   stat.Tpm,
+			"quota":                  stat.Quota,
+			"rpm":                    stat.Rpm,
+			"tpm":                    stat.Tpm,
+			"upstream_cost_quota":    stat.UpstreamCostQuota,
+			"upstream_cost_requests": stat.UpstreamCostRequests,
 		},
 	})
 	return
@@ -253,9 +255,11 @@ func GetLogsSelfStat(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"quota": quotaNum.Quota,
-			"rpm":   quotaNum.Rpm,
-			"tpm":   quotaNum.Tpm,
+			"quota":                  quotaNum.Quota,
+			"rpm":                    quotaNum.Rpm,
+			"tpm":                    quotaNum.Tpm,
+			"upstream_cost_quota":    quotaNum.UpstreamCostQuota,
+			"upstream_cost_requests": quotaNum.UpstreamCostRequests,
 			//"token": tokenNum,
 		},
 	})

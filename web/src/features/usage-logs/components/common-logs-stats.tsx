@@ -76,6 +76,10 @@ export function CommonLogsStats() {
     placeholderData: (previousData) => previousData,
   })
 
+  // Only surface the cost badge once at least one channel in the window carries
+  // an upstream multiplier; otherwise it would read "$0" and look like a bug.
+  const hasUpstreamCost = (stats?.upstream_cost_requests ?? 0) > 0
+
   if (isLoading) {
     return (
       <div className='flex items-center gap-2'>
@@ -93,6 +97,17 @@ export function CommonLogsStats() {
         value={sensitiveVisible ? formatLogQuota(stats?.quota || 0) : '••••'}
         accent='bg-sky-500/70'
       />
+      {hasUpstreamCost ? (
+        <StatBadge
+          label={t('Upstream cost')}
+          value={
+            sensitiveVisible
+              ? formatLogQuota(stats?.upstream_cost_quota || 0)
+              : '••••'
+          }
+          accent='bg-amber-500/70'
+        />
+      ) : null}
       <StatBadge
         label={t('RPM')}
         value={stats?.rpm || 0}

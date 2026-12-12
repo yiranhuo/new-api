@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -688,6 +689,13 @@ type Stat struct {
 	Quota int `json:"quota"`
 	Rpm   int `json:"rpm"`
 	Tpm   int `json:"tpm"`
+	// UpstreamCostQuota sums the per-request upstream cost snapshot written by
+	// channels that carry an upstream price multiplier. Zero means "no channel
+	// in this window reported a cost", not "the upstream was free".
+	UpstreamCostQuota int64 `json:"upstream_cost_quota"`
+	// UpstreamCostRequests counts the rows that actually carried a snapshot, so
+	// the console can tell "no multiplier configured" apart from "cost was 0".
+	UpstreamCostRequests int `json:"upstream_cost_requests"`
 }
 
 func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (stat Stat, err error) {
@@ -749,7 +757,40 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	stat.Rpm = rateStat.Rpm
 	stat.Tpm = rateStat.Tpm
 
+	sumUpstreamCost(tx, &stat)
+
 	return stat, nil
+}
+
+// sumUpstreamCost adds the upstream cost snapshots stored in the consume logs'
+// metadata. The value lives in the log's `other` JSON (public section) because
+// new-api keeps no dedicated cost columns, so the sum runs here rather than in
+// the aggregate query above. Failure is non-fatal: a malformed row must not
+// break the quota total the console already depends on.
+func sumUpstreamCost(tx *gorm.DB, stat *Stat) {
+	var rows []struct {
+		Other string
+	}
+	if err := tx.Select("other").Where("other LIKE ?", "%upstream_cost_quota%").Scan(&rows).Error; err != nil {
+		common.SysError(common.LogText("failed to query upstream cost snapshot: %s", err.Error()))
+		return
+	}
+	for _, row := range rows {
+		var values map[string]json.RawMessage
+		if err := common.UnmarshalJsonStr(row.Other, &values); err != nil {
+			continue
+		}
+		raw, ok := values["upstream_cost_quota"]
+		if !ok {
+			continue
+		}
+		var cost int64
+		if err := common.Unmarshal(raw, &cost); err != nil {
+			continue
+		}
+		stat.UpstreamCostQuota += cost
+		stat.UpstreamCostRequests++
+	}
 }
 
 func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string) (token int) {
