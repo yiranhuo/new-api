@@ -93,7 +93,11 @@ type RelayInfo struct {
 	FirstResponseTime time.Time
 	isFirstResponse   bool
 	//SendLastReasoningResponse bool
-	IsStream               bool
+	IsStream bool
+	// ForceUpstreamStream records that the outbound body asked for SSE on the
+	// client's behalf, so the response must be aggregated before it is written.
+	// It is never set by a client that asked for a stream.
+	ForceUpstreamStream    bool
 	IsGeminiBatchEmbedding bool
 	IsPlayground           bool
 	UsePrice               bool
@@ -290,6 +294,9 @@ func (info *RelayInfo) InitChannelMeta(c *gin.Context) {
 	info.ChatToGeminiStreamState = nil
 	info.RequestPluginHeaders = nil
 	info.RequestPluginRecord = info.RequestPluginRecord[:min(info.requestPluginIngressRecord, len(info.RequestPluginRecord))]
+	// A retry on another channel may opt out of the rewrite; the hook sets it
+	// again when the new attempt rewrites its body.
+	info.ForceUpstreamStream = false
 	channelType := common.GetContextKeyInt(c, constant.ContextKeyChannelType)
 	paramOverride := common.GetContextKeyStringMap(c, constant.ContextKeyChannelParamOverride)
 	headerOverride := common.GetContextKeyStringMap(c, constant.ContextKeyChannelHeaderOverride)

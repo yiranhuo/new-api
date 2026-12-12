@@ -43,6 +43,7 @@ import { ROLE } from '@/lib/roles'
 import { STATUS_QUERY_KEY } from '@/lib/status-query'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { UPDATE_RELEASES_URL, getUpdateReleasePageUrl } from '../repo'
 import { useSystemUpdatePreferencesStore, useSystemUpdateStore } from '../store'
 import { SystemUpdateAction } from '../system-update-action'
 import { SYSTEM_UPDATE_INTERVAL, useSystemUpdate } from '../use-system-update'
@@ -136,9 +137,7 @@ describe('administrator update entry', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(fetchMock).toHaveBeenCalledTimes(1)
       const [url, options] = fetchMock.mock.calls[0]
-      expect(String(url)).toBe(
-        'https://api.github.com/repos/QuantumNous/new-api/releases?per_page=100'
-      )
+      expect(String(url)).toBe(UPDATE_RELEASES_URL)
       expect(options?.credentials).toBe('omit')
       expect(options?.headers).toEqual({
         Accept: 'application/vnd.github+json',
@@ -188,10 +187,7 @@ describe('administrator update entry', () => {
     ).not.toBeInTheDocument()
     expect(
       within(dialog).getByRole('link', { name: 'Go to GitHub' })
-    ).toHaveAttribute(
-      'href',
-      'https://github.com/QuantumNous/new-api/releases/tag/v1.0.0-rc.36'
-    )
+    ).toHaveAttribute('href', getUpdateReleasePageUrl('v1.0.0-rc.36'))
     await user.keyboard('{Escape}')
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

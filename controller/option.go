@@ -191,13 +191,21 @@ func UpdateOption(c *gin.Context) {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
 		return
 	}
-	switch option.Value.(type) {
+	switch typed := option.Value.(type) {
 	case bool:
-		option.Value = common.Interface2String(option.Value.(bool))
+		option.Value = common.Interface2String(typed)
 	case float64:
-		option.Value = common.Interface2String(option.Value.(float64))
+		option.Value = common.Interface2String(typed)
 	case int:
-		option.Value = common.Interface2String(option.Value.(int))
+		option.Value = common.Interface2String(typed)
+	case []any:
+		// Slice-typed config fields are decoded by the config layer; keep the
+		// JSON text instead of Go's "[a b]" rendering.
+		if encoded, err := common.Marshal(typed); err == nil {
+			option.Value = string(encoded)
+		} else {
+			option.Value = fmt.Sprintf("%v", typed)
+		}
 	default:
 		option.Value = fmt.Sprintf("%v", option.Value)
 	}

@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { selectLatestRelease, type SystemRelease } from './releases'
+import { UPDATE_RELEASES_URL } from './repo'
 
 export type UpdateCheckErrorCode =
   | 'network'
@@ -42,7 +43,7 @@ export async function fetchLatestSystemRelease(
 
   try {
     const response = await fetch(
-      'https://api.github.com/repos/QuantumNous/new-api/releases?per_page=100',
+      UPDATE_RELEASES_URL,
       {
         credentials: 'omit',
         headers: { Accept: 'application/vnd.github+json' },

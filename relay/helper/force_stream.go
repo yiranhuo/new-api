@@ -1,0 +1,134 @@
+package helper
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/setting/system_setting"
+)
+
+// ShouldForceUpstreamStream reports whether this attempt must ask the upstream
+// for an SSE body even though the client asked for one JSON document.
+//
+// The decision is taken on the outbound body rather than on the request struct:
+// channel param overrides and plugin hooks may have already set `stream`, and
+// the adaptor's URL construction keys off the same bytes we are about to send.
+func ShouldForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) bool {
+	if info == nil {
+		return false
+	}
+	settings := system_setting.GetForceUpstreamStreamSettings()
+	if settings == nil || !settings.Enabled {
+		return false
+	}
+	// A client that asked for SSE already gets it; there is nothing to fold.
+	if info.IsStream {
+		return false
+	}
+	if channelExcluded(settings.ExcludeChannels, info.ChannelId) {
+		return false
+	}
+	if !modelIncluded(settings.IncludeModels, info.OriginModelName, info.UpstreamModelName) {
+		return false
+	}
+	// Only the plain chat/completions shape has an aggregator. Other relay modes
+	// would need their own reassembly, and a half-supported rewrite is worse
+	// than none.
+	if info.RelayMode != relayconstant.RelayModeChatCompletions {
+		return false
+	}
+	return !streamEnabled(body)
+}
+
+func channelExcluded(channels []int, channelId int) bool {
+	for _, id := range channels {
+		if id == channelId {
+			return true
+		}
+	}
+	return false
+}
+
+func modelIncluded(patterns []string, names ...string) bool {
+	if len(patterns) == 0 {
+		return true
+	}
+	for _, pattern := range patterns {
+		for _, name := range names {
+			if name != "" && wildcardMatch(pattern, name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// wildcardMatch supports a single trailing or leading '*', which is all the
+// settings UI offers.
+func wildcardMatch(pattern, name string) bool {
+	if pattern == "" {
+		return false
+	}
+	if pattern == "*" {
+		return true
+	}
+	if prefix, ok := strings.CutSuffix(pattern, "*"); ok {
+		return len(name) >= len(prefix) && name[:len(prefix)] == prefix
+	}
+	if suffix, ok := strings.CutPrefix(pattern, "*"); ok {
+		return len(name) >= len(suffix) && name[len(name)-len(suffix):] == suffix
+	}
+	return pattern == name
+}
+
+// streamEnabled reports whether the outbound body already asks for SSE.
+func streamEnabled(body []byte) bool {
+	if len(body) == 0 {
+		return false
+	}
+	var probe struct {
+		Stream *bool `json:"stream"`
+	}
+	if err := json.Unmarshal(body, &probe); err != nil {
+		return false
+	}
+	return probe.Stream != nil && *probe.Stream
+}
+
+// ForceStreamBody rewrites an outbound chat/completions body so the upstream
+// answers with SSE. It reports whether the body changed.
+//
+// includeUsage is set whenever the channel accepts stream_options, because the
+// aggregated reply carries the usage frames instead of the single usage object
+// a non-stream response would have carried; without it, billing falls back to
+// estimation and cache accounting is lost.
+func ForceStreamBody(body []byte, includeUsage bool) ([]byte, bool, error) {
+	if len(body) == 0 {
+		return body, false, nil
+	}
+	tree := map[string]any{}
+	if err := json.Unmarshal(body, &tree); err != nil {
+		return body, false, fmt.Errorf("outbound body is not a JSON object: %w", err)
+	}
+	if existing, ok := tree["stream"].(bool); ok && existing {
+		return body, false, nil
+	}
+	tree["stream"] = true
+	if includeUsage {
+		options, _ := tree["stream_options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+		}
+		options["include_usage"] = true
+		tree["stream_options"] = options
+	}
+	rewritten, err := common.Marshal(tree)
+	if err != nil {
+		return body, false, err
+	}
+	return rewritten, true, nil
+}

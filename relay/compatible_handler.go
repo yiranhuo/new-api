@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
@@ -148,6 +149,21 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			return newAPIError
 		}
 
+		// Compatibility rewrite: ask the upstream for SSE and fold the chunks
+		// back into the JSON body the client asked for. Must run after the
+		// plugin hooks (they may set `stream` themselves) and before the body is
+		// wrapped, so the adaptor sees the same bytes that go on the wire.
+		if helper.ShouldForceUpstreamStream(info, jsonData) {
+			rewritten, changed, forceErr := helper.ForceStreamBody(jsonData, info.SupportStreamOptions)
+			if forceErr != nil {
+				logger.LogError(c, common.LogText("failed to rewrite outbound body for forced upstream stream: %s", forceErr.Error()))
+			} else if changed {
+				jsonData = rewritten
+				info.ForceUpstreamStream = true
+				logger.LogDebug(c, "forced upstream stream for channel %d, model %s", info.ChannelId, info.UpstreamModelName)
+			}
+		}
+
 		logger.LogDebug(c, "text request body: %s", jsonData)
 
 		body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
@@ -176,6 +192,27 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 			service.ResetStatusCode(newApiErr, statusCodeMappingStr)
 			return newApiErr
 		}
+	}
+
+	// The upstream is streaming only because of the compatibility rewrite; the
+	// client is still waiting for one JSON document. Fold the stream here and
+	// hand the result to the normal non-stream response path, so model
+	// observation, usage post-processing, protocol conversion and billing all
+	// keep working unchanged.
+	if info.ForceUpstreamStream && strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream") {
+		aggregated, streamUsage, aggregateErr := helper.AggregateSSEResponse(c, httpResp, info)
+		service.CloseResponseBodyGracefully(httpResp)
+		if aggregateErr != nil {
+			service.ResetStatusCode(aggregateErr, statusCodeMappingStr)
+			return aggregateErr
+		}
+		httpResp.Body = io.NopCloser(bytes.NewReader(aggregated))
+		httpResp.Header.Set("Content-Type", "application/json")
+		httpResp.Header.Set("Content-Length", fmt.Sprintf("%d", len(aggregated)))
+		httpResp.ContentLength = int64(len(aggregated))
+		// Clear the streaming flag so the adaptor picks its non-stream handler.
+		info.IsStream = false
+		logger.LogDebug(c, "aggregated %d bytes from forced upstream stream, usage present: %t", len(aggregated), streamUsage != nil)
 	}
 
 	usage, newApiErr := adaptor.DoResponse(c, httpResp, info)

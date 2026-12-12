@@ -20,6 +20,7 @@ import { SystemBehaviorSection } from '../general/system-behavior-section'
 import { EmailSettingsSection } from '../integrations/email-settings-section'
 import { MonitoringSettingsSection } from '../integrations/monitoring-settings-section'
 import { WorkerSettingsSection } from '../integrations/worker-settings-section'
+import { ForceUpstreamStreamSection } from '../maintenance/force-upstream-stream-section'
 import { LogSettingsSection } from '../maintenance/log-settings-section'
 import { PerformanceSection } from '../maintenance/performance-section'
 import { UpdateCheckerSection } from '../maintenance/update-checker-section'
@@ -136,6 +137,22 @@ const OPERATIONS_SECTIONS = [
             settings['performance_setting.monitor_memory_threshold'] ?? 90,
           'performance_setting.monitor_disk_threshold':
             settings['performance_setting.monitor_disk_threshold'] ?? 95,
+        }}
+      />
+    ),
+  },
+  {
+    id: 'force-upstream-stream',
+    titleKey: 'Pre-stream compatibility',
+    build: (settings: OperationsSettings) => (
+      <ForceUpstreamStreamSection
+        defaultValues={{
+          'force_upstream_stream.enabled':
+            settings['force_upstream_stream.enabled'] ?? false,
+          'force_upstream_stream.exclude_channels':
+            settings['force_upstream_stream.exclude_channels'] ?? [],
+          'force_upstream_stream.include_models':
+            settings['force_upstream_stream.include_models'] ?? [],
         }}
       />
     ),
