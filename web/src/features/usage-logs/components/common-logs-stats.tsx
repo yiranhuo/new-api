@@ -86,7 +86,10 @@ export function CommonLogsStats(props: {
 
   // Only surface the cost badge once at least one channel in the window carries
   // an upstream multiplier; otherwise it would read "$0" and look like a bug.
-  const hasUpstreamCost = (stats?.upstream_cost_requests ?? 0) > 0
+  // A user who is not allowed to see amounts must not learn the channel has a
+  // cost configured either, so the badge follows the same mask as the rest.
+  const hasUpstreamCost =
+    sensitiveVisible && (stats?.upstream_cost_requests ?? 0) > 0
 
   if (isLoading) {
     return (
@@ -108,11 +111,7 @@ export function CommonLogsStats(props: {
       {hasUpstreamCost ? (
         <StatBadge
           label={t('Upstream cost')}
-          value={
-            sensitiveVisible
-              ? formatLogQuota(stats?.upstream_cost_quota || 0)
-              : '••••'
-          }
+          value={formatLogQuota(stats?.upstream_cost_quota || 0)}
           accent='bg-amber-500/70'
         />
       ) : null}
