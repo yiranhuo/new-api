@@ -180,7 +180,11 @@ func (a *Adaptor) ForceUpstreamStream(c *gin.Context, info *relaycommon.RelayInf
 	if !shouldForce {
 		return body, false, nil
 	}
-	rewritten, changed, err := helper.ForceStreamBody(body, false)
+	// includeUsage is unconditional here: the Anthropic event stream carries its
+	// token counts in the trailing message_delta, and the folded message is the
+	// only thing the client will ever see. Losing that frame would leave the
+	// request unbilled.
+	rewritten, changed, err := helper.ForceStreamBody(body, true)
 	if err != nil {
 		return body, false, err
 	}

@@ -161,15 +161,17 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		// wrapped, so the adaptor sees the same bytes that go on the wire.
 		// Only adaptors that can fold an event stream back say yes; for the
 		// rest the rewrite would hand them a body they cannot serve.
-		forcer, canForce := adaptor.(channel.UpstreamStreamForcer)
-		if canForce && forcer.SupportsUpstreamStreamAggregation() && helper.ShouldForceUpstreamStream(info, jsonData) {
-			rewritten, changed, forceErr := helper.ForceStreamBody(jsonData, info.SupportStreamOptions)
+		// The gate lives inside the adaptor: only it knows how to reassemble its
+		// own event vocabulary, and a handler-level pre-check would be a second
+		// place to keep in sync. Ask once and let the adaptor answer.
+		if forcer, ok := adaptor.(channel.UpstreamStreamForcer); ok && forcer.SupportsUpstreamStreamAggregation() {
+			rewritten, changed, forceErr := forcer.ForceUpstreamStream(c, info, jsonData)
 			if forceErr != nil {
 				logger.LogError(c, common.LogText("failed to rewrite outbound body for forced upstream stream: %s", forceErr.Error()))
 			} else if changed {
 				jsonData = rewritten
 				info.ForceUpstreamStream = true
-				logger.LogDebug(c, "forced upstream stream for channel %d, model %s", info.ChannelId, info.UpstreamModelName)
+				logger.LogDebug(c, "forced upstream stream for channel %d, model %s", info.ChannelId, info.GetUpstreamModelName())
 			}
 		}
 

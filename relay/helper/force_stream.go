@@ -38,14 +38,29 @@ func ShouldForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) bool {
 	if !modelIncluded(settings.IncludeModels, info.OriginModelName, info.GetUpstreamModelName()) {
 		return false
 	}
-	// Only shapes with an aggregator qualify. The Anthropic messages endpoint is
-	// not a relay mode of its own: it reaches the same chat/completions path and
-	// is reassembled by the claude adaptor instead. Everything else would be a
-	// rewrite nobody can undo, and a half-supported rewrite is worse than none.
-	if info.RelayMode != relayconstant.RelayModeChatCompletions {
+	// Only shapes with an aggregator qualify. The mode list is the contract:
+	// adding a protocol here means its adaptor must also implement
+	// AggregateSSEResponse for that mode, otherwise the rewrite hands the
+	// client a half-serving stream nobody can fold back.
+	if !aggregatableRelayMode(info.RelayMode) {
 		return false
 	}
 	return !streamEnabled(body)
+}
+
+// aggregatableRelayMode lists the request shapes whose adaptor can fold an SSE
+// response back into one JSON document. The Anthropic messages endpoint has no
+// relay mode of its own — it is routed through the chat/completions mode — so
+// it is covered by the entry below.
+func aggregatableRelayMode(mode int) bool {
+	switch mode {
+	case relayconstant.RelayModeChatCompletions:
+		return true
+	case relayconstant.RelayModeCompletions:
+		return true
+	default:
+		return false
+	}
 }
 
 func channelExcluded(channels []int, channelId int) bool {

@@ -235,3 +235,31 @@ func TestRequestDumpMergesRequestAndResponseHalves(t *testing.T) {
 		t.Fatalf("usage lost: %s", raw)
 	}
 }
+
+func TestShouldForceUpstreamStreamCoversBothAggregatedModes(t *testing.T) {
+	// The gate must answer yes for every mode its aggregator understands, no
+	// matter which handler asked: the chat handler and the claude handler both
+	// funnel through here.
+	base := &relaycommon.RelayInfo{
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 7, UpstreamModelName: "claude-sonnet-5-5"},
+	}
+	for _, mode := range []int{relayconstant.RelayModeChatCompletions, relayconstant.RelayModeCompletions} {
+		info := *base
+		info.RelayMode = mode
+		if !ShouldForceUpstreamStream(&info, []byte(`{"model":"claude-sonnet-5-5","stream":false}`)) {
+			t.Fatalf("mode %d must be rewritten", mode)
+		}
+	}
+
+	// A client that already streams keeps its own shape.
+	info := *base
+	info.RelayMode = relayconstant.RelayModeChatCompletions
+	info.IsStream = true
+	if ShouldForceUpstreamStream(&info, []byte(`{"model":"m"}`)) {
+		t.Fatal("a streaming client must not be rewritten")
+	}
+	info.IsStream = false
+	if ShouldForceUpstreamStream(&info, []byte(`{"model":"m","stream":true}`)) {
+		t.Fatal("a body that already streams must not be rewritten")
+	}
+}
