@@ -88,7 +88,10 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 	require.NoError(t, err)
 	require.Equal(t, int64(1), total)
 	require.Len(t, logs, 1)
-	assert.Equal(t, channelSnapshot.ChannelId, logs[0].ChannelId)
+	// The user projection clears both the id and the name: the channel tells a
+	// normal user how many upstreams exist and which one served them. The
+	// operators keep the stored copy asserted above.
+	assert.Zero(t, logs[0].ChannelId)
 	assert.Empty(t, logs[0].ChannelName)
 	userOther, err := common.StrToMap(logs[0].Other)
 	require.NoError(t, err)

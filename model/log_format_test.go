@@ -114,7 +114,9 @@ func TestLegacyLogOtherVisibilityIsRoleSeparated(t *testing.T) {
 		formatUserLogs(logs, 10)
 
 		assert.Equal(t, 11, logs[0].Id)
-		assert.Equal(t, 77, logs[0].ChannelId)
+		// The channel is operator information: the projection clears both the id
+		// and the name before the row is serialised.
+		assert.Zero(t, logs[0].ChannelId)
 		assert.Empty(t, logs[0].ChannelName)
 		parsed, err := common.StrToMap(logs[0].Other)
 		require.NoError(t, err)
@@ -241,4 +243,35 @@ func TestLogFormattingPreservesLargeIntegerLexemes(t *testing.T) {
 		FormatAdminLogs(adminLogs)
 		assert.Equal(t, unprivileged, adminLogs[0].Other)
 	})
+}
+
+// TestFormatUserLogsHidesTheChannelID pins the operator-only channel field: the
+// id tells a normal user how many upstream channels exist and which one served
+// the request, which is not theirs to know.
+func TestFormatUserLogsHidesTheChannelID(t *testing.T) {
+	logs := []*Log{{ChannelId: 12, ChannelName: "internal-upstream"}}
+
+	formatUserLogs(logs, 0)
+
+	require.Zero(t, logs[0].ChannelId, "the projection must clear the channel id")
+	require.Empty(t, logs[0].ChannelName)
+
+	// omitzero is what keeps the cleared id off the wire: without it the field
+	// would still serialise as "channel":0 and leak the column's existence.
+	payload, err := common.Marshal(logs[0])
+	require.NoError(t, err)
+	require.NotContains(t, string(payload), `"channel":`)
+	require.NotContains(t, string(payload), `"channel_name":`)
+}
+
+// TestFormatAdminLogsKeepsTheChannelID makes sure the projection above did not
+// take the field away from the operators who filter on it.
+func TestFormatAdminLogsKeepsTheChannelID(t *testing.T) {
+	logs := []*Log{{ChannelId: 12, ChannelName: "internal-upstream"}}
+
+	FormatAdminLogs(logs)
+
+	payload, err := common.Marshal(logs[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(payload), `"channel":12`)
 }
