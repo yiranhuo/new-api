@@ -7827,6 +7827,27 @@
     "What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.": "What this upstream charges you, as a multiple of the model base price. Once set, admins see the upstream cost and margin under the amount billed in the usage log. Regular users never see it. Empty means not configured, and users are still billed by model and group ratios as before.",
     "Hide cost": "Hide cost",
     "Show cost": "Show cost",
-    "Cost ({{ratio}}x)": "Cost ({{ratio}}x of list price)"
+    "Cost ({{ratio}}x)": "Cost ({{ratio}}x of list price)",
+    "Runs from": "Runs from",
+    "Install mode": "Install mode",
+    "Program directory": "Program directory",
+    "Writable": "Writable",
+    "Read-only": "Read-only",
+    "Unsupported": "Unsupported",
+    "Direct binary": "Direct binary",
+    "Download {{version}}": "Download {{version}}",
+    "Downloading...": "Downloading...",
+    "Restart into it": "Restart into it",
+    "Restarting...": "Restarting...",
+    "Roll back": "Roll back",
+    "Checking upgrade support...": "Checking upgrade support...",
+    "Could not read the upgrade status.": "Could not read the upgrade status.",
+    "Version {{version}} downloaded and verified": "Version {{version}} downloaded and verified",
+    "Version {{version}} is downloaded and verified, waiting for a restart.": "Version {{version}} is downloaded and verified, waiting for a restart.",
+    "Upgraded to {{version}}": "Upgraded to {{version}}",
+    "Restored the previous build": "Restored the previous build",
+    "Rolled back from the upgrade panel": "Rolled back from the upgrade panel",
+    "The new build is swapped in only after its checksum matches the published checksums file. The previous build is kept as *.upgrade-previous until the new process reports ready.": "The new build is swapped in only after its checksum matches the published checksums file. The previous build is kept as *.upgrade-previous until the new process reports ready.",
+    "The server did not come back within two minutes. Check the container or service logs, and roll back if needed.": "The server did not come back within two minutes. Check the container or service logs, and roll back if needed."
   }
 }

@@ -7830,6 +7830,27 @@
     "Margin": "毛利",
     "Hide cost": "隐藏成本",
     "Show cost": "显示成本",
-    "Cost ({{ratio}}x)": "成本（标价 {{ratio}} 倍）"
+    "Cost ({{ratio}}x)": "成本（标价 {{ratio}} 倍）",
+    "Checking upgrade support...": "正在检查升级支持...",
+    "Could not read the upgrade status.": "读取升级状态失败。",
+    "Direct binary": "裸机二进制",
+    "Download {{version}}": "下载 {{version}}",
+    "Downloading...": "下载中...",
+    "Install mode": "安装方式",
+    "Program directory": "程序目录",
+    "Read-only": "只读",
+    "Restart into it": "重启并应用",
+    "Restarting...": "重启中...",
+    "Restored the previous build": "已恢复上一个版本",
+    "Roll back": "回滚",
+    "Rolled back from the upgrade panel": "已从升级面板回滚",
+    "Runs from": "运行路径",
+    "The new build is swapped in only after its checksum matches the published checksums file. The previous build is kept as *.upgrade-previous until the new process reports ready.": "新版本只有在校验和与发布的 checksums 文件一致后才会被换上；上一个版本会保留为 *.upgrade-previous，直到新进程上报就绪。",
+    "The server did not come back within two minutes. Check the container or service logs, and roll back if needed.": "服务在两分钟内没有恢复。请检查容器或服务日志，必要时回滚。",
+    "Unsupported": "不支持",
+    "Upgraded to {{version}}": "已升级到 {{version}}",
+    "Version {{version}} downloaded and verified": "{{version}} 已下载并校验",
+    "Version {{version}} is downloaded and verified, waiting for a restart.": "{{version}} 已下载并校验，等待重启生效。",
+    "Writable": "可写"
   }
 }
