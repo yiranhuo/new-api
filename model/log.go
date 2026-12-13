@@ -700,11 +700,15 @@ type Stat struct {
 
 func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (stat Stat, err error) {
 	tx := LOG_DB.Table("logs").Select("COALESCE(sum(quota), 0) quota")
-
-	// 为rpm和tpm创建单独的查询
+	// The cost total reads a different column set, so it needs its own statement
+	// carrying the same conditions; sharing tx would inherit the SUM projection.
+	costQuery := LOG_DB.Table("logs").Select("logs.other")
 	rpmTpmQuery := LOG_DB.Table("logs").Select("count(*) rpm, COALESCE(sum(prompt_tokens), 0) + COALESCE(sum(completion_tokens), 0) tpm")
 
 	if tx, err = applyExplicitLogTextFilter(tx, "username", username); err != nil {
+		return stat, err
+	}
+	if costQuery, err = applyExplicitLogTextFilter(costQuery, "username", username); err != nil {
 		return stat, err
 	}
 	if rpmTpmQuery, err = applyExplicitLogTextFilter(rpmTpmQuery, "username", username); err != nil {
@@ -712,15 +716,21 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	}
 	if tokenName != "" {
 		tx = tx.Where("token_name = ?", tokenName)
+		costQuery = costQuery.Where("token_name = ?", tokenName)
 		rpmTpmQuery = rpmTpmQuery.Where("token_name = ?", tokenName)
 	}
 	if startTimestamp != 0 {
 		tx = tx.Where("created_at >= ?", startTimestamp)
+		costQuery = costQuery.Where("created_at >= ?", startTimestamp)
 	}
 	if endTimestamp != 0 {
 		tx = tx.Where("created_at <= ?", endTimestamp)
+		costQuery = costQuery.Where("created_at <= ?", endTimestamp)
 	}
 	if tx, err = applyExplicitLogTextFilter(tx, "model_name", modelName); err != nil {
+		return stat, err
+	}
+	if costQuery, err = applyExplicitLogTextFilter(costQuery, "model_name", modelName); err != nil {
 		return stat, err
 	}
 	if rpmTpmQuery, err = applyExplicitLogTextFilter(rpmTpmQuery, "model_name", modelName); err != nil {
@@ -728,14 +738,17 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	}
 	if channel != 0 {
 		tx = tx.Where("channel_id = ?", channel)
+		costQuery = costQuery.Where("channel_id = ?", channel)
 		rpmTpmQuery = rpmTpmQuery.Where("channel_id = ?", channel)
 	}
 	if group != "" {
 		tx = tx.Where(logGroupCol+" = ?", group)
+		costQuery = costQuery.Where(logGroupCol+" = ?", group)
 		rpmTpmQuery = rpmTpmQuery.Where(logGroupCol+" = ?", group)
 	}
 
 	tx = tx.Where("type = ?", LogTypeConsume)
+	costQuery = costQuery.Where("type = ?", LogTypeConsume)
 	rpmTpmQuery = rpmTpmQuery.Where("type = ?", LogTypeConsume)
 
 	// 只统计最近60秒的rpm和tpm
@@ -757,7 +770,7 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	stat.Rpm = rateStat.Rpm
 	stat.Tpm = rateStat.Tpm
 
-	if err := sumUpstreamCost(tx, &stat); err != nil {
+	if err := sumUpstreamCost(costQuery, &stat); err != nil {
 		return stat, err
 	}
 
@@ -773,12 +786,9 @@ func sumUpstreamCost(tx *gorm.DB, stat *Stat) error {
 	var rows []struct {
 		Other string
 	}
-	// The filter and the ordering both come from the shared tx, so the sum is
-	// scoped exactly like the quota total above (user, time window, filters).
-	// Reuse the exact WHERE clauses of the aggregate query above (user, window,
-	// filters) while replacing its SELECT list: GORM merges a new Table/Select
-	// into the shared tx, keeping the conditions already applied to it.
-	err := tx.Session(&gorm.Session{}).Table("logs").Select("logs.other").Find(&rows).Error
+	// tx already carries the same conditions the quota total used (user, window,
+	// filters) and projects only `other`, so no additional WHERE is needed here.
+	err := tx.Find(&rows).Error
 	if err != nil {
 		common.SysError(common.LogText("failed to query upstream cost snapshot: %s", err.Error()))
 		return common.NewMessage("Failed to query statistics")
