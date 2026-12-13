@@ -13,7 +13,6 @@ import (
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/relay/channel"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
-	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
@@ -173,12 +172,9 @@ func (a *Adaptor) ForceUpstreamStream(c *gin.Context, info *relaycommon.RelayInf
 	if c == nil || info == nil {
 		return body, false, nil
 	}
-	// The Anthropic messages endpoint has no relay mode of its own: it reaches
-	// the chat/completions path, so that is the mode the gate must see.
-	mode := info.RelayMode
-	info.RelayMode = relayconstant.RelayModeChatCompletions
+	// The mode mapping lives in the gate itself, so passthrough and converted
+	// requests are judged by the same rule.
 	shouldForce, reason := helper.ExplainForceUpstreamStream(info, body)
-	info.RelayMode = mode
 	if !shouldForce {
 		logger.LogInfo(c, common.LogText("forced upstream stream declined for channel %d: %s", info.ChannelId, reason))
 		return body, false, nil

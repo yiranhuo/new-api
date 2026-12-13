@@ -263,3 +263,21 @@ func TestShouldForceUpstreamStreamCoversBothAggregatedModes(t *testing.T) {
 		t.Fatal("a body that already streams must not be rewritten")
 	}
 }
+
+func TestExplainForceUpstreamStreamTreatsClaudeAsChatCompletions(t *testing.T) {
+	// /v1/messages has no relay mode of its own, so Path2RelayMode leaves it
+	// Unknown. The gate must recognise the Claude relay format instead of
+	// refusing every messages request for having "no aggregator".
+	info := &relaycommon.RelayInfo{
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 3, UpstreamModelName: "claude-sonnet-5-5"},
+		RelayFormat: types.RelayFormatClaude,
+		RelayMode:   relayconstant.RelayModeUnknown,
+	}
+	wanted, reason := ExplainForceUpstreamStream(info, []byte(`{"model":"claude-sonnet-5-5","max_tokens":16}`))
+	if !wanted {
+		t.Fatalf("claude messages must be rewritten, refused with %q", reason)
+	}
+	if info.RelayMode != relayconstant.RelayModeUnknown {
+		t.Fatalf("the gate must restore the original relay mode, got %d", info.RelayMode)
+	}
+}

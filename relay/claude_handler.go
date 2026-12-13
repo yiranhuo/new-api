@@ -97,6 +97,28 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		if newAPIError = requestplugin.PassThrough(c, info, storage); newAPIError != nil {
 			return newAPIError
 		}
+		// Passthrough hands the stored bytes to the upstream verbatim, but the
+		// force-stream rewrite is about wire shape, not about conversion: the
+		// client still gets one JSON document back. Rewrite the stored bytes so
+		// the replay reader and the archive both see the body that goes out.
+		if body, err := storage.Bytes(); err == nil {
+			if forcer, ok := adaptor.(channel.UpstreamStreamForcer); ok && forcer.SupportsUpstreamStreamAggregation() {
+				if wanted, reason := helper.ExplainForceUpstreamStream(info, body); !wanted {
+					logger.LogInfo(c, common.LogText("forced upstream stream declined for channel %d: %s", info.ChannelId, reason))
+				} else if rewritten, changed, forceErr := forcer.ForceUpstreamStream(c, info, body); forceErr != nil {
+					return newConvertRequestFailedError(c, info, forceErr)
+				} else if changed {
+					if next, storeErr := common.CreateBodyStorage(rewritten); storeErr != nil {
+						return types.NewError(storeErr, types.ErrorCodeReadRequestBodyFailed)
+					} else {
+						storage.Close()
+						storage = next
+					}
+					info.ForceUpstreamStream = true
+					logger.LogInfo(c, common.LogText("forced upstream stream for channel %d (passthrough)", info.ChannelId))
+				}
+			}
+		}
 		requestBody = common.NewReplayableBodyReader(storage)
 	} else {
 		convertedRequest, err := adaptor.ConvertClaudeRequest(c, info, request)

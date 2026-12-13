@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
+	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 )
 
@@ -25,6 +26,19 @@ func ShouldForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) bool {
 // ExplainForceUpstreamStream is ShouldForceUpstreamStream plus the rule that
 // said no, for the request log.
 func ExplainForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) (bool, string) {
+	if info == nil {
+		return false, "no relay info"
+	}
+	// The Anthropic messages endpoint has no relay mode of its own: it is
+	// routed through the chat/completions shape, and its adaptor folds the
+	// events back with the same aggregator. Judge it by the shape it really is
+	// rather than by the URL it arrived on, otherwise every /v1/messages
+	// request is refused for having "no aggregator".
+	if info.RelayFormat == types.RelayFormatClaude {
+		mode := info.RelayMode
+		info.RelayMode = relayconstant.RelayModeChatCompletions
+		defer func() { info.RelayMode = mode }()
+	}
 	return shouldForceUpstreamStream(info, body)
 }
 
