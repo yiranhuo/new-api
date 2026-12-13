@@ -757,7 +757,9 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 	stat.Rpm = rateStat.Rpm
 	stat.Tpm = rateStat.Tpm
 
-	sumUpstreamCost(tx, &stat)
+	if err := sumUpstreamCost(tx, &stat); err != nil {
+		return stat, err
+	}
 
 	return stat, nil
 }
@@ -767,13 +769,19 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 // new-api keeps no dedicated cost columns, so the sum runs here rather than in
 // the aggregate query above. Failure is non-fatal: a malformed row must not
 // break the quota total the console already depends on.
-func sumUpstreamCost(tx *gorm.DB, stat *Stat) {
+func sumUpstreamCost(tx *gorm.DB, stat *Stat) error {
 	var rows []struct {
 		Other string
 	}
-	if err := tx.Select("other").Where("other LIKE ?", "%upstream_cost_quota%").Scan(&rows).Error; err != nil {
+	// The filter and the ordering both come from the shared tx, so the sum is
+	// scoped exactly like the quota total above (user, time window, filters).
+	// Reuse the exact WHERE clauses of the aggregate query above (user, window,
+	// filters) while replacing its SELECT list: GORM merges a new Table/Select
+	// into the shared tx, keeping the conditions already applied to it.
+	err := tx.Session(&gorm.Session{}).Table("logs").Select("logs.other").Find(&rows).Error
+	if err != nil {
 		common.SysError(common.LogText("failed to query upstream cost snapshot: %s", err.Error()))
-		return
+		return common.NewMessage("Failed to query statistics")
 	}
 	for _, row := range rows {
 		var values map[string]json.RawMessage
@@ -791,6 +799,7 @@ func sumUpstreamCost(tx *gorm.DB, stat *Stat) {
 		stat.UpstreamCostQuota += cost
 		stat.UpstreamCostRequests++
 	}
+	return nil
 }
 
 func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string) (token int) {
