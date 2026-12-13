@@ -792,7 +792,9 @@ export function useCommonLogsColumns(
                 other={other}
                 showBillingSource={showBillingSource}
               />
-              <LogUpstreamCost other={other} />
+              {/* The server already strips the snapshot for non-staff; gating
+                  here too keeps a stale or proxied payload from rendering. */}
+              {isAdmin ? <LogUpstreamCost other={other} /> : null}
             </div>
           )
         },
