@@ -200,7 +200,10 @@ func newRequestDumpBody(body []byte, limit int) RequestDumpBody {
 func writeRequestDump(settings *system_setting.RequestDumpSettings, record RequestDumpRecord) error {
 	dir := settings.RequestDumpEffectiveDirectory()
 	requestDumpMu.Lock()
-	err := os.MkdirAll(dir, 0o755)
+	// The archive holds prompts, completions, usernames and token names. On a
+	// shared host the 0o755/0o644 pair let every local user read them, so the
+	// directory is private and so is each record.
+	err := os.MkdirAll(dir, 0o700)
 	requestDumpMu.Unlock()
 	if err != nil {
 		return err
@@ -223,7 +226,7 @@ func writeRequestDump(settings *system_setting.RequestDumpSettings, record Reque
 	// Write to a temporary file and rename: a reader tailing the directory never
 	// sees a half-written record, and a crash cannot leave a corrupt one behind.
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, encoded, 0o644); err != nil {
+	if err := os.WriteFile(tmp, encoded, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)

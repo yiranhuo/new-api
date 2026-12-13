@@ -153,3 +153,35 @@ var (
 	_ = url.URL{}
 	_ = time.Second
 )
+
+// TestResolvedProfileIsGatedForGlobalOnlyChannels covers the case the gate used
+// to miss: the impersonation is switched on gateway-wide, the channel itself
+// names no profile, and the operator restricted it to a group and a channel.
+// Reading the channel field alone left the group filter unreachable.
+func TestResolvedProfileIsGatedForGlobalOnlyChannels(t *testing.T) {
+	global := system_setting.GetGatewaySignatureSettings()
+	wasEnabled, wasGroups, wasChannels := global.Enabled, global.Groups, global.Channels
+	t.Cleanup(func() {
+		global.Enabled, global.Groups, global.Channels = wasEnabled, wasGroups, wasChannels
+	})
+
+	global.Enabled = true
+	global.Groups = []string{"vip"}
+	global.Channels = []int{7}
+
+	profile := ResolveTLSFingerprintProfile(dto.ChannelSettings{})
+	if profile == "" {
+		t.Fatal("the gateway-wide switch must resolve to a profile")
+	}
+	// The gate keeps working on the resolved name, so a group or channel the
+	// operator excluded still gets a plain handshake.
+	if TLSFingerprintForGroup(profile, "default") != "" {
+		t.Fatal("an excluded group must not be impersonated")
+	}
+	if TLSFingerprintForChannel(profile, 3) != "" {
+		t.Fatal("an excluded channel must not be impersonated")
+	}
+	if TLSFingerprintForGroup(profile, "vip") == "" || TLSFingerprintForChannel(profile, 7) == "" {
+		t.Fatal("an allowed group and channel must be impersonated")
+	}
+}

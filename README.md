@@ -222,7 +222,7 @@ curl --fail-with-body http://localhost:3000/v1/responses \
 The repository's [Compose configuration](./docker-compose.yml) starts **New API + PostgreSQL + Redis** by default. It also contains examples for MySQL and a separate ClickHouse log database.
 
 ```bash
-git clone https://github.com/QuantumNous/new-api.git
+git clone https://github.com/yiranhuo/new-api.git
 cd new-api
 ```
 
@@ -257,7 +257,7 @@ See the [environment example](./.env.example), [environment reference](https://d
 
 For production, put the console behind HTTPS and configure your reverse proxy for streaming and WebSocket upgrades. Persist and back up the database and mounted data. Multi-node deployments must share the main database and authentication secrets; separate Redis instances or in-memory rate limiters count limits independently per node. The session guide describes propagation behavior for each topology.
 
-Pin an image version from [Releases](https://github.com/QuantumNous/new-api/releases), review its upgrade notes, and back up before upgrading. The `latest` tag follows published builds and can change; migrations and compatibility must be assessed for your existing installation.
+Pin an image version from [this fork's Releases](https://github.com/yiranhuo/new-api/releases), review its upgrade notes, and back up before upgrading. The upstream tags do not contain the changes this fork carries, so pinning one would silently roll them back. The `latest` tag follows published builds and can change; migrations and compatibility must be assessed for your existing installation.
 
 <a id="development"></a>
 

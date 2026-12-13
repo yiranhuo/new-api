@@ -92,11 +92,13 @@ interface LogUpstreamCostProps {
  */
 export function LogUpstreamCost(props: LogUpstreamCostProps) {
   const { t } = useTranslation()
-  const cost = props.other?.upstream_cost_quota
+  // The snapshot lives in admin_info: it must never reach a normal user, and
+  // admin_info is the projection the backend already strips for them.
+  const cost = props.other?.admin_info?.upstream_cost_quota
   if (typeof cost !== 'number' || cost < 0) {
     return null
   }
-  const ratio = props.other?.upstream_price_ratio
+  const ratio = props.other?.admin_info?.upstream_price_ratio
   const label =
     typeof ratio === 'number' && ratio > 0
       ? t('Upstream cost ({{ratio}}x)', { ratio: ratio })

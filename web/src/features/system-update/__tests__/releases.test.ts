@@ -42,6 +42,14 @@ describe('system release ordering', () => {
     ['', 'v1.0.0', null],
     ['v1.0.0-custom.1', 'v1.0.0', null],
     ['v1.0.0-rc.36-2-gabcdef', 'v1.0.0', null],
+    // Fork builds carry a "-bree.N" counter that has to sort on its own axis:
+    // each build beats the previous one and all of them beat the tag they fork.
+    ['v1.0.0-rc.54', 'v1.0.0-rc.54-bree.1', -1],
+    ['v1.0.0-rc.54-bree.1', 'v1.0.0-rc.54-bree.2', -1],
+    ['v1.0.0-rc.54-bree.9', 'v1.0.0-rc.54-bree.10', -1],
+    ['v1.0.0-rc.54-bree.14', 'v1.0.0-rc.54-bree.14', 0],
+    ['v1.0.0-rc.54-bree.14', 'v1.0.0-rc.54-bree.13', 1],
+    ['v1.0.0-rc.54-bree.15', 'v1.0.0-rc.55', -1],
   ])('compares %s against %s as %s', (current, latest, expected) => {
     expect(compareSystemVersions(current, latest)).toBe(expected)
   })

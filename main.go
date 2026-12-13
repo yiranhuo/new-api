@@ -66,10 +66,11 @@ func main() {
 
 	common.SysLog(common.LogText("New API %s started", common.Version))
 	// A self-upgrade replaces the binary and exits; the restarted process lands
-	// here. If a previous start left a marker for a build that did not come up,
-	// undo it first; then record that this build is running.
+	// here. Undo any marker a build that never came up left behind. The "this
+	// build is running" marker is written further down, once the listener is
+	// actually accepting: an upgrade that dies between here and the bind has to
+	// stay rollbackable instead of being recorded as a success.
 	service.WatchUpgradeStartup()
-	service.WriteUpgradeReadyMarker()
 	if os.Getenv("GIN_MODE") != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -247,13 +248,23 @@ func main() {
 		Handler: server,
 	}
 
+	// Bind here rather than inside the goroutine: only a successful bind proves
+	// this build can serve, which is what the upgrade ready marker claims.
+	listener, listenErr := net.Listen("tcp", srv.Addr)
+	if listenErr != nil {
+		common.FatalLog(common.LogText("failed to start HTTP server: %s", listenErr.Error()))
+	}
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			common.FatalLog(common.LogText("failed to start HTTP server: %s", err.Error()))
 		}
 	}()
 
 	time.Sleep(100 * time.Millisecond)
+
+	// The listener is up, so this build is serving. Only now is the upgrade
+	// durable enough to record as done and to arm the rollback watchdog.
+	service.WriteUpgradeReadyMarker()
 
 	common.LogStartupSuccess(startTime, host, port)
 

@@ -81,3 +81,10 @@ func TLSFingerprintForChannel(profile string, channelID int) string {
 	}
 	return ""
 }
+
+// ResolveTLSFingerprintProfile is the exported form of the precedence rule above,
+// for callers outside this package that must evaluate the group and channel
+// filter per request.
+func ResolveTLSFingerprintProfile(settings dto.ChannelSettings) string {
+	return resolveTLSFingerprintProfile(settings)
+}

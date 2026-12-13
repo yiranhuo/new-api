@@ -213,7 +213,10 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	// hand the result to the normal non-stream response path, so model
 	// observation, usage post-processing, protocol conversion and billing all
 	// keep working unchanged.
-	if info.ForceUpstreamStream && strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream") {
+	// httpResp stays nil when the adaptor answers without going upstream at
+	// all, so the rewrite check has to short-circuit before reading headers.
+	if info.ForceUpstreamStream && httpResp != nil &&
+		strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream") {
 		aggregated, streamUsage, aggregateErr := helper.AggregateSSEResponse(c, httpResp, info)
 		service.CloseResponseBodyGracefully(httpResp)
 		if aggregateErr != nil {
@@ -230,6 +233,14 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 		// Keep the document the archive should hold: the wire format is SSE,
 		// which is unreadable as a record of what the caller received.
 		responseBodyForDump = aggregated
+	}
+	// The upstream answered with a single JSON document even though the body
+	// asked for SSE. Nothing was folded, so the archive must not claim the
+	// upstream streamed: drop the flag rather than leave a rewrite that did not
+	// happen in the record.
+	if info.ForceUpstreamStream && (httpResp == nil ||
+		!strings.HasPrefix(httpResp.Header.Get("Content-Type"), "text/event-stream")) {
+		info.ForceUpstreamStream = false
 	}
 
 	if responseBodyForDump == nil {

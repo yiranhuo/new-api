@@ -233,6 +233,16 @@ export interface LogOtherData {
     // Reject / intercept reason (admin only)
     reject_reason?: string
     task_plugin?: TaskPluginInfo
+    /**
+     * What the upstream charged for this request, in quota units on the same
+     * scale as `quota`. Only present when the channel carries an
+     * upstream_price_ratio. Divide by `upstream_cost_quota_per_unit` to get USD.
+     */
+    upstream_cost_quota?: number
+    /** The channel's upstream_price_ratio snapshot for this request. */
+    upstream_price_ratio?: number
+    /** Quota-per-unit used to interpret upstream_cost_quota (defaults to 500000). */
+    upstream_cost_quota_per_unit?: number
   }
   root_info?: {
     task_plugin?: TaskPluginRuntimeInfo
@@ -291,16 +301,6 @@ export interface LogOtherData {
   cache_creation_ratio_12h?: number
   is_model_mapped?: boolean
   upstream_model_name?: string
-  /**
-   * What the upstream charged for this request, in quota units on the same
-   * scale as `quota`. Only present when the channel carries an
-   * upstream_price_ratio. Divide by `upstream_cost_quota_per_unit` to get USD.
-   */
-  upstream_cost_quota?: number
-  /** The channel's upstream_price_ratio snapshot for this request. */
-  upstream_price_ratio?: number
-  /** Quota-per-unit used to interpret upstream_cost_quota (defaults to 500000). */
-  upstream_cost_quota_per_unit?: number
   // Diagnostic only. Whether the names disagree is derived in the UI via
   // isResponseModelMismatch so old rows follow the current comparison rule.
   response_model?: {

@@ -35,6 +35,10 @@ type SystemVersion = {
   stage: number
   sequence: bigint
   revision: bigint
+  /** Fork build counter ("-bree.N"). Zero for upstream tags. */
+  build: bigint
+  /** True when the tag carries a fork build suffix rather than an i18n fix. */
+  isForkBuild: boolean
 }
 
 const releaseStages: Record<string, number> = {
@@ -52,18 +56,24 @@ export function parseSystemVersion(
   const match = value
     ?.trim()
     .match(
-      /^v?(\d+(?:\.\d+){2,})(?:-(alpha|beta|rc|patch)(?:\.(\d+))?(?:-i18nfix\.(\d+))?)?(?:\+[\da-zA-Z.-]+)?$/
+      /^v?(\d+(?:\.\d+){2,})(?:-(alpha|beta|rc|patch)(?:\.(\d+))?(?:-(i18nfix|bree)\.(\d+))?)?(?:\+[\da-zA-Z.-]+)?$/
     )
   if (!match || (match[4] && match[2] !== 'rc')) return null
 
   const core = match[1].split('.').map((part) => BigInt(part))
   if (core.every((part) => part === 0n)) return null
 
+  // A fork build outranks the upstream tag it is based on, so it gets its own
+  // comparison slot: rc.54-bree.15 must beat rc.54-bree.14, and both must beat
+  // a bare rc.54. i18nfix keeps using the revision slot alone.
+  const isForkBuild = match[4] === 'bree'
   return {
     core,
     stage: releaseStages[match[2] ?? 'stable'],
     sequence: BigInt(match[3] ?? '0'),
-    revision: BigInt(match[4] ?? '0'),
+    revision: isForkBuild ? 0n : BigInt(match[5] ?? '0'),
+    build: isForkBuild ? BigInt(match[5] ?? '0') : 0n,
+    isForkBuild,
   }
 }
 
@@ -83,6 +93,12 @@ export function compareSystemVersions(
   if (a.stage !== b.stage) return a.stage < b.stage ? -1 : 1
   if (a.sequence !== b.sequence) return a.sequence < b.sequence ? -1 : 1
   if (a.revision !== b.revision) return a.revision < b.revision ? -1 : 1
+  // Only compare the build counter when both sides are fork builds: a stable
+  // upstream release must never lose to a fork build of an older rc.
+  if (a.isForkBuild && b.isForkBuild && a.build !== b.build) {
+    return a.build < b.build ? -1 : 1
+  }
+  if (a.isForkBuild !== b.isForkBuild) return a.isForkBuild ? 1 : -1
   return 0
 }
 

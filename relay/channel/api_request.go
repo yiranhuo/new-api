@@ -538,10 +538,12 @@ func keepUpstreamRedirectResponse(_ *http.Request, _ []*http.Request) error {
 func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http.Response, error) {
 	channelSetting := info.ChannelSetting
 	// The transport caches one client per (proxy, policy). The group filter has
-	// to be evaluated per request, so when the impersonation is configured to a
-	// group subset we resolve it here and fall back to a plain client for users
-	// outside that subset.
-	if profile := channelSetting.TLSFingerprintProfile; profile != "" {
+	// to be evaluated per request, and the setting can be enabled globally
+	// without the channel naming a profile, so the name is resolved here rather
+	// than on whatever the channel happened to carry: gating on the channel's
+	// own field skipped the filter entirely for every channel that leaned on
+	// the gateway-wide switch.
+	if profile := service.ResolveTLSFingerprintProfile(channelSetting); profile != "" {
 		group := relayGroupForFingerprint(info)
 		if service.TLSFingerprintForGroup(profile, group) == "" ||
 			service.TLSFingerprintForChannel(profile, info.ChannelId) == "" {

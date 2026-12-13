@@ -179,11 +179,11 @@ func (a *Adaptor) ForceUpstreamStream(c *gin.Context, info *relaycommon.RelayInf
 		logger.LogInfo(c, common.LogText("forced upstream stream declined for channel %d: %s", info.ChannelId, reason))
 		return body, false, nil
 	}
-	// includeUsage is unconditional here: the Anthropic event stream carries its
-	// token counts in the trailing message_delta, and the folded message is the
-	// only thing the client will ever see. Losing that frame would leave the
-	// request unbilled.
-	rewritten, changed, err := helper.ForceStreamBody(body, true)
+	// includeUsage stays off: stream_options is an OpenAI field and the
+	// Anthropic endpoint rejects the request outright. The event stream already
+	// carries its token counts in message_start and the trailing message_delta,
+	// so the aggregate is billed exactly without it.
+	rewritten, changed, err := helper.ForceStreamBody(body, false)
 	if err != nil {
 		return body, false, err
 	}
