@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/relay/channel"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
@@ -175,9 +177,10 @@ func (a *Adaptor) ForceUpstreamStream(c *gin.Context, info *relaycommon.RelayInf
 	// the chat/completions path, so that is the mode the gate must see.
 	mode := info.RelayMode
 	info.RelayMode = relayconstant.RelayModeChatCompletions
-	shouldForce := helper.ShouldForceUpstreamStream(info, body)
+	shouldForce, reason := helper.ExplainForceUpstreamStream(info, body)
 	info.RelayMode = mode
 	if !shouldForce {
+		logger.LogInfo(c, common.LogText("forced upstream stream declined for channel %d: %s", info.ChannelId, reason))
 		return body, false, nil
 	}
 	// includeUsage is unconditional here: the Anthropic event stream carries its

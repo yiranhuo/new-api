@@ -18,34 +18,54 @@ import (
 // channel param overrides and plugin hooks may have already set `stream`, and
 // the adaptor's URL construction keys off the same bytes we are about to send.
 func ShouldForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) bool {
+	wanted, _ := shouldForceUpstreamStream(info, body)
+	return wanted
+}
+
+// ExplainForceUpstreamStream is ShouldForceUpstreamStream plus the rule that
+// said no, for the request log.
+func ExplainForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) (bool, string) {
+	return shouldForceUpstreamStream(info, body)
+}
+
+// shouldForceUpstreamStream is the same gate, but it also names the rule that
+// refused the rewrite. Callers log the reason; without it a silent "no" is
+// indistinguishable from the feature being broken.
+func shouldForceUpstreamStream(info *relaycommon.RelayInfo, body []byte) (bool, string) {
 	if info == nil {
-		return false
+		return false, "no relay info"
 	}
 	settings := system_setting.GetForceUpstreamStreamSettings()
-	if settings == nil || !settings.Enabled {
-		return false
+	if settings == nil {
+		return false, "settings unavailable"
+	}
+	if !settings.Enabled {
+		return false, "switch disabled"
 	}
 	// A client that asked for SSE already gets it; there is nothing to fold.
 	if info.IsStream {
-		return false
+		return false, "client asked for a stream"
 	}
 	if channelExcluded(settings.ExcludeChannels, info.ChannelId) {
-		return false
+		return false, "channel excluded"
 	}
 	// UpstreamModelName lives on the attempt-scoped ChannelMeta, which
 	// InitChannelMeta only fills in after channel selection; the accessor keeps
 	// a half-initialised RelayInfo from panicking on the embedded struct.
 	if !modelIncluded(settings.IncludeModels, info.OriginModelName, info.GetUpstreamModelName()) {
-		return false
+		return false, "model not in include list"
 	}
 	// Only shapes with an aggregator qualify. The mode list is the contract:
 	// adding a protocol here means its adaptor must also implement
 	// AggregateSSEResponse for that mode, otherwise the rewrite hands the
 	// client a half-serving stream nobody can fold back.
 	if !aggregatableRelayMode(info.RelayMode) {
-		return false
+		return false, "relay mode has no aggregator"
 	}
-	return !streamEnabled(body)
+	if streamEnabled(body) {
+		return false, "body already streams"
+	}
+	return true, ""
 }
 
 // aggregatableRelayMode lists the request shapes whose adaptor can fold an SSE

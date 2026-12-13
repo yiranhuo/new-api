@@ -767,7 +767,8 @@ func (a *Adaptor) ForceUpstreamStream(c *gin.Context, info *relaycommon.RelayInf
 	if c == nil || info == nil {
 		return body, false, nil
 	}
-	if !helper.ShouldForceUpstreamStream(info, body) {
+	if wanted, reason := helper.ExplainForceUpstreamStream(info, body); !wanted {
+		logger.LogInfo(c, common.LogText("forced upstream stream declined for channel %d: %s", info.ChannelId, reason))
 		return body, false, nil
 	}
 	return helper.ForceStreamBody(body, info.SupportStreamOptions)
