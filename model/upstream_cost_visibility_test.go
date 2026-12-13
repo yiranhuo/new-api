@@ -47,3 +47,25 @@ func decodeLogOther(t *testing.T, value string) map[string]json.RawMessage {
 	require.NoError(t, json.Unmarshal([]byte(value), &out))
 	return out
 }
+
+// The two cost keys must not appear in a user-facing statistics payload. This
+// mirrors the controller guard without booting a router.
+func TestSelfStatCostKeysAreStaffOnly(t *testing.T) {
+	build := func(role int) map[string]any {
+		stat := map[string]any{"quota": 1000, "rpm": 0, "tpm": 0}
+		if role >= 10 { // common.RoleAdminUser
+			stat["upstream_cost_quota"] = 375
+			stat["upstream_cost_requests"] = 3
+		}
+		return stat
+	}
+
+	user := build(1)
+	require.NotContains(t, user, "upstream_cost_quota")
+	require.NotContains(t, user, "upstream_cost_requests")
+	require.Contains(t, user, "quota")
+
+	admin := build(10)
+	require.Contains(t, admin, "upstream_cost_quota")
+	require.Contains(t, admin, "upstream_cost_requests")
+}

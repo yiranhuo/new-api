@@ -251,17 +251,21 @@ func GetLogsSelfStat(c *gin.Context) {
 		return
 	}
 	//tokenNum := model.SumUsedToken(logType, startTimestamp, endTimestamp, modelName, username, tokenName)
+	// The upstream cost is our purchase price; only staff may see the margin.
+	stat := gin.H{
+		"quota": quotaNum.Quota,
+		"rpm":   quotaNum.Rpm,
+		"tpm":   quotaNum.Tpm,
+	}
+	if c.GetInt("role") >= common.RoleAdminUser {
+		stat["upstream_cost_quota"] = quotaNum.UpstreamCostQuota
+		stat["upstream_cost_requests"] = quotaNum.UpstreamCostRequests
+	}
 	c.JSON(200, gin.H{
 		"success": true,
 		"message": "",
-		"data": gin.H{
-			"quota":                  quotaNum.Quota,
-			"rpm":                    quotaNum.Rpm,
-			"tpm":                    quotaNum.Tpm,
-			"upstream_cost_quota":    quotaNum.UpstreamCostQuota,
-			"upstream_cost_requests": quotaNum.UpstreamCostRequests,
-			//"token": tokenNum,
-		},
+		"data":    stat,
+		//"token": tokenNum,
 	})
 	return
 }
