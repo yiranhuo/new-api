@@ -7823,5 +7823,7 @@
     "Zoom": "Zoom"
   },
   "Upstream cost": "Upstream cost",
-  "Upstream cost ({{ratio}}x)": "Upstream cost ({{ratio}}x list price)"
+  "Upstream cost ({{ratio}}x)": "Upstream cost ({{ratio}}x list price)",
+  "Upstream": "Upstream",
+  "Margin": "Margin"
 }

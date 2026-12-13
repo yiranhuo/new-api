@@ -84,12 +84,16 @@ export function CommonLogsStats(props: {
     placeholderData: (previousData) => previousData,
   })
 
-  // Only surface the cost badge once at least one channel in the window carries
-  // an upstream multiplier; otherwise it would read "$0" and look like a bug.
-  // A user who is not allowed to see amounts must not learn the channel has a
-  // cost configured either, so the badge follows the same mask as the rest.
+  // Surface the cost badge as soon as the window has a cost snapshot to report.
+  // A hero number that silently reads "$0" looks like a bug, so the badge stays
+  // hidden until the first channel with a multiplier has settled a request.
+  // A viewer whose amounts are masked must not learn that either, so the badge
+  // follows the same mask as the rest instead of showing a lone "••••".
   const hasUpstreamCost =
     sensitiveVisible && (stats?.upstream_cost_requests ?? 0) > 0
+  const billedQuota = stats?.quota || 0
+  const upstreamCost = stats?.upstream_cost_quota || 0
+  const marginQuota = billedQuota - upstreamCost
 
   if (isLoading) {
     return (
@@ -109,11 +113,18 @@ export function CommonLogsStats(props: {
         accent='bg-sky-500/70'
       />
       {hasUpstreamCost ? (
-        <StatBadge
-          label={t('Upstream cost')}
-          value={formatLogQuota(stats?.upstream_cost_quota || 0)}
-          accent='bg-amber-500/70'
-        />
+        <>
+          <StatBadge
+            label={t('Upstream cost')}
+            value={formatLogQuota(upstreamCost)}
+            accent='bg-amber-500/70'
+          />
+          <StatBadge
+            label={t('Margin')}
+            value={formatLogQuota(marginQuota)}
+            accent={marginQuota >= 0 ? 'bg-emerald-500/70' : 'bg-red-500/70'}
+          />
+        </>
       ) : null}
       <StatBadge
         label={t('RPM')}

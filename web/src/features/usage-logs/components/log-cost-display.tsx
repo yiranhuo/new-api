@@ -102,25 +102,16 @@ export function LogUpstreamCost(props: LogUpstreamCostProps) {
       ? t('Upstream cost ({{ratio}}x)', { ratio: ratio })
       : t('Upstream cost')
 
+  // Mirrors the upstream console's layout: the cost sits directly under the
+  // billed amount in a smaller, warmer line, so the two read as a pair instead
+  // of competing for attention at the same weight.
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <StatusBadge
-              type='badge'
-              variant='neutral'
-              size='lg'
-              copyable={false}
-              className='border-border/60 text-muted-foreground rounded-md border bg-transparent font-medium tabular-nums'
-            >
-              <span className='whitespace-nowrap'>{formatLogQuota(cost)}</span>
-            </StatusBadge>
-          }
-        />
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <span
+      className='text-[11px] leading-3 whitespace-nowrap text-amber-600 tabular-nums dark:text-amber-400'
+      title={label}
+    >
+      {t('Upstream')} {formatLogQuota(cost)}
+    </span>
   )
 }
 
