@@ -25,6 +25,16 @@ var legacySensitiveLogOtherKeys = []string{
 	"reject_reason",
 }
 
+// upstreamCostLogOtherKeys is the settle-time purchase-price snapshot written by
+// channels that carry an upstream price multiplier. It describes our cost, so
+// user-visible projections drop it while admin and root projections keep it.
+// Both the field guard (SetPublic) and the projection read this list.
+var upstreamCostLogOtherKeys = []string{
+	"upstream_cost_quota",
+	"upstream_price_ratio",
+	"upstream_cost_quota_per_unit",
+}
+
 type logOtherVisibility int
 
 const (
@@ -251,6 +261,15 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 			}
 		}
 		for _, key := range legacySensitiveLogOtherKeys {
+			if _, exists := values[key]; exists {
+				delete(values, key)
+				changed = true
+			}
+		}
+		// The upstream cost is our purchase price, not the user's bill. Showing
+		// it would publish the margin on every single request, so it is stripped
+		// here and only re-added for admins and above.
+		for _, key := range upstreamCostLogOtherKeys {
 			if _, exists := values[key]; exists {
 				delete(values, key)
 				changed = true
