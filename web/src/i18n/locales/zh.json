@@ -7820,14 +7820,13 @@
     "Zhipu": "智谱",
     "Zhipu GLM": "智谱GLM",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
-  },
-  "Upstream cost": "上游成本",
-  "Upstream cost ({{ratio}}x)": "上游成本（标价 {{ratio}} 倍）",
-  "Upstream Cost Settings": "上游成本设置",
-  "Upstream price ratio": "上游倍率",
-  "e.g., 0.85 for 85% of list price, 1.3 for a 30% markup": "例如：0.85 表示上游收标价的 85%，1.3 表示上浮 30%",
-  "What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.": "该上游向你收费的价格，相对模型基础价格的倍数。填了之后，使用记录会在用户实付金额旁显示上游成本。留空表示未配置，用户仍按模型倍率和分组倍率计费。",
-  "Upstream": "上游",
-  "Margin": "毛利"
+    "Zoom": "缩放",
+    "Upstream cost": "上游成本",
+    "Upstream cost ({{ratio}}x)": "上游成本（标价 {{ratio}} 倍）",
+    "Upstream Cost Settings": "上游成本设置",
+    "Upstream price ratio": "上游倍率",
+    "e.g., 0.85 for 85% of list price, 1.3 for a 30% markup": "例如：0.85 表示上游收标价的 85%，1.3 表示上浮 30%",
+    "What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.": "该上游向你收费的价格，相对模型基础价格的倍数。填了之后，管理员在使用记录里能在用户实付金额下方看到上游成本与毛利；普通用户看不到。留空表示未配置，用户仍按模型倍率和分组倍率计费。",
+    "Margin": "毛利"
+  }
 }
