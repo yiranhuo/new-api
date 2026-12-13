@@ -125,7 +125,12 @@ export function CommonLogsFilterBar<TData>(
   const queryClient = useQueryClient()
   const searchParams = route.useSearch()
   const { isAdminView: isAdmin } = useLogsViewScope()
-  const { sensitiveVisible, setSensitiveVisible } = useUsageLogsContext()
+  const {
+    sensitiveVisible,
+    setSensitiveVisible,
+    costVisible,
+    setCostVisible,
+  } = useUsageLogsContext()
   const fetchingLogs = useIsFetching({ queryKey: ['logs'] })
   const { data: adminGroups } = useQuery({
     queryKey: ['groups'],
@@ -302,6 +307,29 @@ export function CommonLogsFilterBar<TData>(
   const statsBar = (
     <CommonLogsStats columnFilters={props.table.getState().columnFilters} />
   )
+  // The cost switch is separate from the sensitive one: an operator hiding the
+  // purchase price for a screenshot still wants usernames and quotas readable.
+  const costToggle = (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant='ghost'
+            size='icon'
+            onClick={() => setCostVisible(!costVisible)}
+            aria-label={costVisible ? t('Hide cost') : t('Show cost')}
+            className='text-muted-foreground hover:text-foreground size-7 max-sm:size-11'
+          />
+        }
+      >
+        {costVisible ? <Eye /> : <EyeOff />}
+      </TooltipTrigger>
+      <TooltipContent>
+        {costVisible ? t('Hide cost') : t('Show cost')}
+      </TooltipContent>
+    </Tooltip>
+  )
+
   const sensitiveToggle = (
     <Tooltip>
       <TooltipTrigger
@@ -493,7 +521,12 @@ export function CommonLogsFilterBar<TData>(
       table={props.table}
       compactMobile
       stats={statsBar}
-      actionStart={sensitiveToggle}
+      actionStart={
+        <>
+          {sensitiveToggle}
+          {costToggle}
+        </>
+      }
       actionEnd={<ExportLogsDialog />}
       primaryFilters={
         <>

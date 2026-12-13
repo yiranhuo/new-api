@@ -60,7 +60,7 @@ export function CommonLogsStats(props: {
   const { t } = useTranslation()
   const { isAdminView: isAdmin } = useLogsViewScope()
   const searchParams = route.useSearch()
-  const { sensitiveVisible } = useUsageLogsContext()
+  const { sensitiveVisible, costVisible } = useUsageLogsContext()
 
   const { data: stats, isLoading } = useQuery({
     queryKey: ['usage-logs-stats', isAdmin, searchParams, props.columnFilters],
@@ -90,7 +90,7 @@ export function CommonLogsStats(props: {
   // A viewer whose amounts are masked must not learn that either, so the badge
   // follows the same mask as the rest instead of showing a lone "••••".
   const hasUpstreamCost =
-    isAdmin && sensitiveVisible && (stats?.upstream_cost_requests ?? 0) > 0
+    isAdmin && costVisible && (stats?.upstream_cost_requests ?? 0) > 0
   const billedQuota = stats?.quota || 0
   const upstreamCost = stats?.upstream_cost_quota || 0
   const marginQuota = billedQuota - upstreamCost
@@ -115,9 +115,9 @@ export function CommonLogsStats(props: {
       {hasUpstreamCost ? (
         <>
           <StatBadge
-            label={t('Upstream cost')}
+            label={t('Cost')}
             value={formatLogQuota(upstreamCost)}
-            accent='bg-amber-500/70'
+            accent='bg-muted-foreground/40'
           />
           <StatBadge
             label={t('Margin')}

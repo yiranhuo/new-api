@@ -101,18 +101,18 @@ export function LogUpstreamCost(props: LogUpstreamCostProps) {
   const ratio = props.other?.admin_info?.upstream_price_ratio
   const label =
     typeof ratio === 'number' && ratio > 0
-      ? t('Upstream cost ({{ratio}}x)', { ratio: ratio })
-      : t('Upstream cost')
+      ? t('Cost ({{ratio}}x)', { ratio: ratio })
+      : t('Cost')
 
-  // Mirrors the upstream console's layout: the cost sits directly under the
-  // billed amount in a smaller, warmer line, so the two read as a pair instead
-  // of competing for attention at the same weight.
+  // Muted on purpose: the cost is a secondary figure that sits under the amount
+  // actually billed. A warmer colour competed with the primary number, which is
+  // the opposite of what a subtitle should do.
   return (
     <span
-      className='text-[11px] leading-3 whitespace-nowrap text-amber-600 tabular-nums dark:text-amber-400'
+      className='text-muted-foreground/70 text-[11px] leading-3 whitespace-nowrap tabular-nums'
       title={label}
     >
-      {t('Upstream')} {formatLogQuota(cost)}
+      {t('Cost')} {formatLogQuota(cost)}
     </span>
   )
 }

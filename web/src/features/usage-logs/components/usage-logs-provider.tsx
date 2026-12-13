@@ -46,6 +46,11 @@ interface UsageLogsContextValue {
   setAffinityDialogOpen: (open: boolean) => void
   sensitiveVisible: boolean
   setSensitiveVisible: (visible: boolean) => void
+  // Cost snapshots have their own switch: an operator often wants usernames and
+  // quotas on screen while the purchase price stays hidden, for a screenshot or
+  // a screen share. Reusing sensitiveVisible would force them to hide both.
+  costVisible: boolean
+  setCostVisible: (visible: boolean) => void
   viewScope: LogsViewScope
   setViewScope: (scope: LogsViewScope) => void
 }
@@ -61,6 +66,7 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
     useState<ChannelAffinityInfo | null>(null)
   const [affinityDialogOpen, setAffinityDialogOpen] = useState(false)
   const [sensitiveVisible, setSensitiveVisible] = useState(true)
+  const [costVisible, setCostVisible] = useState(true)
   const [viewScope, setViewScope] = useState<LogsViewScope>('all')
 
   return (
@@ -76,6 +82,8 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
         setAffinityDialogOpen,
         sensitiveVisible,
         setSensitiveVisible,
+        costVisible,
+        setCostVisible,
         viewScope,
         setViewScope,
       }}

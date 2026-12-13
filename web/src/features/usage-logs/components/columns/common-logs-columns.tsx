@@ -779,7 +779,8 @@ export function useCommonLogsColumns(
       {
         accessorKey: 'quota',
         header: t('Cost'),
-        cell: ({ row }) => {
+        cell: function CostCell({ row }) {
+          const { costVisible } = useUsageLogsContext()
           const log = row.original
           if (!isDisplayableLogType(log.type)) return null
 
@@ -792,9 +793,10 @@ export function useCommonLogsColumns(
                 other={other}
                 showBillingSource={showBillingSource}
               />
-              {/* The server already strips the snapshot for non-staff; gating
-                  here too keeps a stale or proxied payload from rendering. */}
-              {isAdmin ? <LogUpstreamCost other={other} /> : null}
+              {/* Two gates: the server already strips the snapshot for
+                  non-staff, and the eye toggle lets an operator hide the price
+                  without hiding usernames or quotas. */}
+              {isAdmin && costVisible ? <LogUpstreamCost other={other} /> : null}
             </div>
           )
         },

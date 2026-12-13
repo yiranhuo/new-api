@@ -7824,6 +7824,9 @@
     "Upstream cost": "Upstream cost",
     "Upstream cost ({{ratio}}x)": "Upstream cost ({{ratio}}x list price)",
     "Margin": "Margin",
-    "What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.": "What this upstream charges you, as a multiple of the model base price. Once set, admins see the upstream cost and margin under the amount billed in the usage log. Regular users never see it. Empty means not configured, and users are still billed by model and group ratios as before."
+    "What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.": "What this upstream charges you, as a multiple of the model base price. Once set, admins see the upstream cost and margin under the amount billed in the usage log. Regular users never see it. Empty means not configured, and users are still billed by model and group ratios as before.",
+    "Hide cost": "Hide cost",
+    "Show cost": "Show cost",
+    "Cost ({{ratio}}x)": "Cost ({{ratio}}x of list price)"
   }
 }
