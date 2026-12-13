@@ -297,7 +297,11 @@ export function CommonLogsFilterBar<TData>(
     'Only used to find historical logs. New records are available in Audit Logs.'
   )
 
-  const statsBar = <CommonLogsStats />
+  // Hand the table's current filters to the stat card: it must report the
+  // narrowed total, not the whole history.
+  const statsBar = (
+    <CommonLogsStats columnFilters={props.table.getState().columnFilters} />
+  )
   const sensitiveToggle = (
     <Tooltip>
       <TooltipTrigger

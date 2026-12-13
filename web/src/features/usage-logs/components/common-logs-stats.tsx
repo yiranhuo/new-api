@@ -48,20 +48,28 @@ function StatBadge(props: {
   )
 }
 
-export function CommonLogsStats() {
+/**
+ * The stat card answers "how much did this view consume", so it has to apply the
+ * same narrowing as the table below it. `columnFilters` is optional because the
+ * header variant renders outside the table; there it falls back to the URL-backed
+ * search params alone.
+ */
+export function CommonLogsStats(props: {
+  columnFilters?: Array<{ id: string; value: unknown }>
+}) {
   const { t } = useTranslation()
   const { isAdminView: isAdmin } = useLogsViewScope()
   const searchParams = route.useSearch()
   const { sensitiveVisible } = useUsageLogsContext()
 
   const { data: stats, isLoading } = useQuery({
-    queryKey: ['usage-logs-stats', isAdmin, searchParams],
+    queryKey: ['usage-logs-stats', isAdmin, searchParams, props.columnFilters],
     queryFn: async () => {
       const params = buildApiParams({
         page: 1,
         pageSize: 1,
         searchParams,
-        columnFilters: [],
+        columnFilters: props.columnFilters ?? [],
         isAdmin,
       })
 
