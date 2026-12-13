@@ -42,3 +42,36 @@ Upstream base of the first build: `bc4b67a` (tag `v1.0.0-rc.52`).
   replay a tree onto the fork head (see the `commit-tree` recipe in the release notes).
 - Keep `v0.1.0` as a **draft** release. The update checker takes the newest release in
   the list and a stray old one makes every build look outdated.
+
+## Upstream cost accounting (added in `v1.0.0-rc.54-bree.1`)
+
+A channel may carry `upstream_price_ratio` in its **`settings`** column (the
+`dto.ChannelOtherSettings` blob). Note the trap: the channel table has both
+`setting` (`dto.ChannelSettings`, protocol behaviour) and `settings`
+(`ChannelOtherSettings`, business behaviour); the multiplier belongs in
+`settings`. When set, every consume log gets a cost snapshot in its `other`
+JSON's *public* section, so admins and users both see it while `admin_info`
+stays stripped.
+
+The multiplier means "relative to our list price": `0.85` is a 15% discount off
+list, `1.3` a 30% markup. Cost is therefore `quota / group_ratio * ratio`, which
+keeps it on the same scale the console already prints instead of inventing a
+second dollar scale.
+
+| Path | Purpose |
+| --- | --- |
+| `service/upstream_cost.go` | `ChannelUpstreamMultiplier`, `UpstreamCostQuotaConverted`, `AttachUpstreamCostQuota`. |
+| `model/upstream_cost_stat_test.go` | Sum scoping (user, window, model) and malformed-row tolerance. |
+
+| Path | Anchor to search on rebase |
+| --- | --- |
+| `relaykit/dto/channel_settings.go` | `UpstreamPriceRatio` — last field of `ChannelOtherSettings`. |
+| `relay/common/relay_info.go` | `ChannelUpstreamMultiplier` — reset in `InitChannelMeta` next to `ForceUpstreamStream`. |
+| `service/text_quota.go` | `attachUpstreamCostInfo` — called after `attachQuotaSaturation`, before `RecordConsumeLog`. |
+| `model/log.go` | `costQuery` — the cost total needs its **own** statement; sharing the quota one inherits its `SUM(quota)` projection. |
+| `controller/log.go` | `SumUsedQuota` returns the two extra fields in both the admin and self stat handlers. |
+| `controller/misc.go` | `upstream_cost_quota_per_unit` in `/api/status`. |
+| `web/src/features/channels/lib/channel-form.ts` | `upstream_price_ratio` in schema, defaults, `buildSettingsJSON`. |
+| `web/src/features/channels/components/drawers/channel-mutate-drawer.tsx` | `upstreamPriceRatioFields`. |
+| `web/src/features/usage-logs/components/log-cost-display.tsx` | `LogUpstreamCost`. |
+| `web/src/features/usage-logs/components/common-logs-stats.tsx` | `hasUpstreamCost`. |
