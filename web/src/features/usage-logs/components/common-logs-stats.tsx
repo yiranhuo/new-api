@@ -90,7 +90,7 @@ export function CommonLogsStats(props: {
   // A viewer whose amounts are masked must not learn that either, so the badge
   // follows the same mask as the rest instead of showing a lone "••••".
   const hasUpstreamCost =
-    sensitiveVisible && (stats?.upstream_cost_requests ?? 0) > 0
+    isAdmin && sensitiveVisible && (stats?.upstream_cost_requests ?? 0) > 0
   const billedQuota = stats?.quota || 0
   const upstreamCost = stats?.upstream_cost_quota || 0
   const marginQuota = billedQuota - upstreamCost

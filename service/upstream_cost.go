@@ -64,11 +64,12 @@ func UpstreamCostQuotaConverted(relayInfo *relaycommon.RelayInfo, billedQuota in
 	return int64(math.Round(cost))
 }
 
-// AttachUpstreamCostQuota writes the cost snapshot onto the consume log. Both
-// the cost (in quota units) and the multiplier are written public: they describe
-// the channel the request ran on, and the console shows cost next to the billed
-// amount for everyone who can see that log. Nothing is written when no
-// multiplier is configured, so untouched channels keep their existing payloads.
+// AttachUpstreamCostQuota writes the cost snapshot onto the consume log as
+// admin-scoped metadata. The figure is our purchase price, not the customer's
+// bill: publishing it would hand every customer the margin on each request, so
+// it lands in admin_info and the user projection strips it automatically.
+// Nothing is written when no multiplier is configured, so untouched channels
+// keep their existing payloads byte for byte.
 func AttachUpstreamCostQuota(other *model.LogOther, relayInfo *relaycommon.RelayInfo, billedQuota int, groupRatio float64) {
 	if other == nil || relayInfo == nil {
 		return
@@ -78,7 +79,7 @@ func AttachUpstreamCostQuota(other *model.LogOther, relayInfo *relaycommon.Relay
 		return
 	}
 	cost := UpstreamCostQuotaConverted(relayInfo, billedQuota, groupRatio)
-	other.SetPublic("upstream_cost_quota", cost)
-	other.SetPublic("upstream_price_ratio", multiplier)
-	other.SetPublic("upstream_cost_quota_per_unit", common.QuotaPerUnit)
+	other.SetAdmin("upstream_cost_quota", cost)
+	other.SetAdmin("upstream_price_ratio", multiplier)
+	other.SetAdmin("upstream_cost_quota_per_unit", common.QuotaPerUnit)
 }

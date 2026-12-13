@@ -778,10 +778,10 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 }
 
 // sumUpstreamCost adds the upstream cost snapshots stored in the consume logs'
-// metadata. The value lives in the log's `other` JSON (public section) because
-// new-api keeps no dedicated cost columns, so the sum runs here rather than in
-// the aggregate query above. Failure is non-fatal: a malformed row must not
-// break the quota total the console already depends on.
+// metadata. The value lives in the log's `other` JSON under admin_info because
+// it is our purchase price, so the sum runs here rather than in the aggregate
+// query above. Failure is non-fatal: a malformed row must not break the quota
+// total the console already depends on.
 func sumUpstreamCost(tx *gorm.DB, stat *Stat) error {
 	var rows []struct {
 		Other string
@@ -794,22 +794,48 @@ func sumUpstreamCost(tx *gorm.DB, stat *Stat) error {
 		return common.NewMessage("Failed to query statistics")
 	}
 	for _, row := range rows {
-		var values map[string]json.RawMessage
-		if err := common.UnmarshalJsonStr(row.Other, &values); err != nil {
-			continue
-		}
-		raw, ok := values["upstream_cost_quota"]
+		cost, ok := upstreamCostFromSnapshot(row.Other)
 		if !ok {
-			continue
-		}
-		var cost int64
-		if err := common.Unmarshal(raw, &cost); err != nil {
 			continue
 		}
 		stat.UpstreamCostQuota += cost
 		stat.UpstreamCostRequests++
 	}
 	return nil
+}
+
+// upstreamCostFromSnapshot reads the purchase-price snapshot out of one log's
+// `other` payload. Rows written before the field moved to admin_info stored it
+// at the top level, so both shapes are accepted; anything else counts as "no
+// snapshot" rather than as zero cost.
+func upstreamCostFromSnapshot(other string) (int64, bool) {
+	if other == "" {
+		return 0, false
+	}
+	var values map[string]json.RawMessage
+	if err := common.UnmarshalJsonStr(other, &values); err != nil {
+		return 0, false
+	}
+	raw, ok := values[logOtherAdminInfoKey]
+	if ok {
+		var admin map[string]json.RawMessage
+		if err := common.Unmarshal(raw, &admin); err == nil {
+			if nested, exists := admin["upstream_cost_quota"]; exists {
+				var cost int64
+				if err := common.Unmarshal(nested, &cost); err == nil {
+					return cost, true
+				}
+			}
+		}
+	}
+	// Legacy shape: a pre-migration row kept the snapshot at the top level.
+	if legacy, exists := values["upstream_cost_quota"]; exists {
+		var cost int64
+		if err := common.Unmarshal(legacy, &cost); err == nil {
+			return cost, true
+		}
+	}
+	return 0, false
 }
 
 func SumUsedToken(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string) (token int) {

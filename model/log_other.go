@@ -26,9 +26,9 @@ var legacySensitiveLogOtherKeys = []string{
 }
 
 // upstreamCostLogOtherKeys is the settle-time purchase-price snapshot written by
-// channels that carry an upstream price multiplier. It describes our cost, so
-// user-visible projections drop it while admin and root projections keep it.
-// Both the field guard (SetPublic) and the projection read this list.
+// channels that carry an upstream price multiplier. It lives in the public map
+// of logs settled before the field moved into admin_info, so the user
+// projection still drops them by name and SetPublic refuses to recreate them.
 var upstreamCostLogOtherKeys = []string{
 	"upstream_cost_quota",
 	"upstream_price_ratio",
@@ -71,6 +71,11 @@ func isReservedLogOtherKey(key string) bool {
 // the historical channel/reject-reason leak.
 func (o *LogOther) SetPublic(key string, value any) bool {
 	if o == nil || key == "" || isReservedLogOtherKey(key) {
+		return false
+	}
+	// The purchase-price snapshot is staff-only; a public writer would hand it
+	// straight to the customer whose request it describes.
+	if slices.Contains(upstreamCostLogOtherKeys, key) {
 		return false
 	}
 	if o.public == nil {
