@@ -99,6 +99,7 @@ type NewAPIError struct {
 	errorCode      ErrorCode
 	StatusCode     int
 	Metadata       json.RawMessage
+	RequestId      string
 }
 
 // Unwrap enables errors.Is / errors.As to work with NewAPIError by exposing the underlying error.
@@ -223,9 +224,16 @@ func (e *NewAPIError) ToClaudeError(upstreamURLs ...string) ClaudeError {
 	switch e.errorType {
 	case ErrorTypeOpenAIError:
 		if openAIError, ok := e.RelayError.(OpenAIError); ok {
+			errType := openAIError.Type
+			if (errType == "" || errType == "upstream_error") && openAIError.Code != nil {
+				errType = fmt.Sprintf("%v", openAIError.Code)
+			}
+			if errType == "" {
+				errType = string(e.errorType)
+			}
 			result = ClaudeError{
 				Message: e.Error(),
-				Type:    fmt.Sprintf("%v", openAIError.Code),
+				Type:    errType,
 			}
 		}
 	case ErrorTypeClaudeError:
