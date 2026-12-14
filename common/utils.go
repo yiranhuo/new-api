@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -265,7 +266,33 @@ func Max(a int, b int) int {
 	}
 }
 
+// trailingRequestIdSuffix matches the "(request id: ...)" marker that every
+// new-api layer appends to an error message. When an upstream is itself a
+// new-api gateway the message already carries one, and appending another one
+// turns the client-facing error into a list of every hop the request took.
+var trailingRequestIdSuffix = regexp.MustCompile(`\s*\(request id:\s*[^()]+\)\s*$`)
+
+// stripTrailingRequestIdSuffixes removes every "(request id: ...)" marker at the
+// end of message, so the caller can attach its own single marker.
+func stripTrailingRequestIdSuffixes(message string) string {
+	for {
+		trimmed := strings.TrimSpace(trailingRequestIdSuffix.ReplaceAllString(message, ""))
+		if trimmed == message {
+			return message
+		}
+		message = trimmed
+	}
+}
+
+// MessageWithRequestId appends the current layer's request id to message.
+// Any request id an upstream embedded is dropped first: the outer layers must
+// not relay the inner hop ids to the client. Upstream ids stay available in
+// the logs (logs.upstream_request_id).
 func MessageWithRequestId(message string, id string) string {
+	message = stripTrailingRequestIdSuffixes(strings.TrimSpace(message))
+	if id == "" || SuppressRequestIdSuffix {
+		return message
+	}
 	return fmt.Sprintf("%s (request id: %s)", message, id)
 }
 

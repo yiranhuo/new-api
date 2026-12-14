@@ -101,6 +101,15 @@ var LogConsumeEnabled = true
 var TLSInsecureSkipVerify bool
 var InsecureTLSConfig = &tls.Config{InsecureSkipVerify: true}
 
+// SuppressRequestIdSuffix drops the "(request id: ...)" suffix from error messages.
+// Disabled by default so operators keep the request id for support; enable it when
+// the gateway must not advertise its request id to downstream clients.
+var SuppressRequestIdSuffix = false
+
+// SuppressGatewayFingerprint hides response headers that identify this deployment
+// as a new-api instance (X-New-Api-Version, X-Oneapi-Request-Id).
+var SuppressGatewayFingerprint = false
+
 var SMTPServer = ""
 var SMTPPort = 587
 var SMTPSSLEnabled = false

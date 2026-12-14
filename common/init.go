@@ -91,6 +91,8 @@ func InitEnv() {
 	IsMasterNode = os.Getenv("NODE_TYPE") != "slave"
 	PasswordLoginEncryptionEnabled = GetEnvOrDefaultBool("PASSWORD_LOGIN_ENCRYPTION_ENABLED", false)
 	initNodeNameIdentity()
+	SuppressRequestIdSuffix = GetEnvOrDefaultBool("NEWAPI_SUPPRESS_REQUEST_ID_SUFFIX", false)
+	SuppressGatewayFingerprint = GetEnvOrDefaultBool("NEWAPI_HIDE_FINGERPRINT", false)
 	TLSInsecureSkipVerify = GetEnvOrDefaultBool("TLS_INSECURE_SKIP_VERIFY", false)
 	if TLSInsecureSkipVerify {
 		if tr, ok := http.DefaultTransport.(*http.Transport); ok && tr != nil {

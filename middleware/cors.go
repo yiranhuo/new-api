@@ -17,7 +17,9 @@ func CORS() gin.HandlerFunc {
 
 func Version() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("X-New-Api-Version", common.Version)
+		if !common.SuppressGatewayFingerprint {
+			c.Header("X-New-Api-Version", common.Version)
+		}
 		c.Next()
 	}
 }

@@ -158,7 +158,9 @@ export function SystemUpdateDialog(props: SystemUpdateDialogProps) {
         </p>
       )}
       <div className='rounded-lg border p-4'>
-        <UpgradeInstallPanel targetVersion={release?.tag_name ?? null} />
+        <UpgradeInstallPanel
+          targetVersion={update.hasUpdate ? (release?.tag_name ?? null) : null}
+        />
       </div>
       {!update.online && (
         <Alert>

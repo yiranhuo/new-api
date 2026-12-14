@@ -238,6 +238,36 @@ describe('administrator update entry', () => {
     ).toHaveLength(2)
   })
 
+  test('offers the install button only when the release is newer than the running version', async () => {
+    const user = userEvent.setup()
+    client.setQueryData(STATUS_QUERY_KEY, { version: 'v1.0.0-rc.37' })
+    render(<SystemUpdateAction presentation='version' />, { wrapper: Wrapper })
+    const trigger = await screen.findByRole('button', {
+      name: /System updates, current version: v1\.0\.0-rc\.37/,
+    })
+    await user.click(trigger)
+    const dialog = screen.getByRole('dialog')
+    expect(
+      await within(dialog).findByText('No newer version available.')
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: /Download/ })
+    ).not.toBeInTheDocument()
+
+    respondWithRelease('v1.0.0-rc.38')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Check again' })
+    )
+    expect(
+      await within(dialog).findByText('New version available: v1.0.0-rc.38', {
+        selector: 'p',
+      })
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Download v1.0.0-rc.38' })
+    ).toBeInTheDocument()
+  })
+
   test.each(['', 'v0.0.0'])(
     'shows an unknown current version for %s and allows ignoring the fetched release',
     async (version) => {
