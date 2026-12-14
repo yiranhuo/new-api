@@ -7851,6 +7851,16 @@
     "Upgraded to {{version}}": "已升级到 {{version}}",
     "Version {{version}} downloaded and verified": "{{version}} 已下载并校验",
     "Version {{version}} is downloaded and verified, waiting for a restart.": "{{version}} 已下载并校验，等待重启生效。",
-    "Writable": "可写"
+    "Writable": "可写",
+    "Keep for (days)": "保留天数",
+    "Archived files older than this are deleted once an hour. 0 keeps everything forever, which fills the disk if nobody prunes it.": "超过这个天数的归档文件会每小时清理一次。填 0 表示永久保留，若无人清理会占满磁盘。",
+    "Request archive": "请求归档",
+    "Include token usage": "记录 token 用量",
+    "Record prompt, completion and cache token counts with each entry.": "每条记录里保存输入、输出与缓存的 token 数。",
+    "Leave empty to archive every group.": "留空表示归档所有分组。",
+    "Leave empty to archive every channel.": "留空表示归档所有渠道。",
+    "Max body size (bytes)": "单条请求体上限（字节）",
+    "Bodies larger than this are truncated in the file and flagged rather than dropped, so one huge prompt cannot fill the disk.": "超过上限的请求体会被截断并标记，而不是丢弃，避免一个超长提示词占满磁盘。",
+    "Absolute path, or relative to the process working directory. In the official container /data is the persistent volume.": "绝对路径，或相对进程工作目录。官方容器中 /data 是持久卷。"
   }
 }

@@ -77,6 +77,7 @@ const defaultOperationsSettings: OperationsSettings = {
   'request_dump.groups': [],
   'request_dump.max_body_bytes': 1048576,
   'request_dump.include_usage': true,
+  'request_dump.retention_days': 3,
 }
 
 export function OperationsSettings() {

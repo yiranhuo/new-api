@@ -190,6 +190,8 @@ const OPERATIONS_SECTIONS = [
             settings['request_dump.max_body_bytes'] ?? 1048576,
           'request_dump.include_usage':
             settings['request_dump.include_usage'] ?? true,
+          'request_dump.retention_days':
+            settings['request_dump.retention_days'] ?? 3,
         }}
       />
     ),

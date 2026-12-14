@@ -41,6 +41,13 @@ type RequestDumpRecord struct {
 	ClientStream   bool `json:"client_stream"`
 	UpstreamStream bool `json:"upstream_stream"`
 
+	// StartedAt/FinishedAt/DurationMs answer "how slow was this request" without
+	// cross-referencing the usage log, which only keeps whole seconds and is
+	// pruned on its own schedule.
+	StartedAt  string `json:"started_at,omitempty"`
+	FinishedAt string `json:"finished_at,omitempty"`
+	DurationMs int64  `json:"duration_ms,omitempty"`
+
 	Request  RequestDumpBody  `json:"request"`
 	Response *RequestDumpBody `json:"response,omitempty"`
 	Usage    json.RawMessage  `json:"usage,omitempty"`
@@ -120,6 +127,7 @@ func DumpRequest(c *gin.Context, info *relaycommon.RelayInfo, body []byte) {
 		TokenName:      requestDumpContextString(c, "token_name"),
 		ClientStream:   info.ClientStreamRequested,
 		UpstreamStream: info.IsStream,
+		StartedAt:      formatDumpTime(info.StartTime),
 		Request:        newRequestDumpBody(body, settings.RequestDumpEffectiveMaxBodyBytes()),
 	}
 	if err := writeRequestDump(settings, record); err != nil {
@@ -147,6 +155,9 @@ func DumpResponse(c *gin.Context, info *relaycommon.RelayInfo, body []byte, usag
 		TokenName:      requestDumpContextString(c, "token_name"),
 		ClientStream:   info.ClientStreamRequested,
 		UpstreamStream: upstreamStream,
+		StartedAt:      formatDumpTime(info.StartTime),
+		FinishedAt:     time.Now().Format(time.RFC3339Nano),
+		DurationMs:     dumpDurationMs(info),
 		Response:       &encoded,
 	}
 	if settings.IncludeUsage && usage != nil {
@@ -157,6 +168,25 @@ func DumpResponse(c *gin.Context, info *relaycommon.RelayInfo, body []byte, usag
 	if err := writeRequestDump(settings, record); err != nil {
 		common.SysLog(common.LogText("request dump (response) skipped: %v", err))
 	}
+}
+
+// formatDumpTime renders a timestamp for the archive, keeping sub-second
+// precision so two requests in the same second stay distinguishable.
+func formatDumpTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(time.RFC3339Nano)
+}
+
+// dumpDurationMs reports the wall time from the request start to the moment the
+// answer was written. It reads the same start time the relay uses, so the figure
+// matches what the operator sees elsewhere.
+func dumpDurationMs(info *relaycommon.RelayInfo) int64 {
+	if info == nil || info.StartTime.IsZero() {
+		return 0
+	}
+	return time.Since(info.StartTime).Milliseconds()
 }
 
 func requestDumpRequestID(c *gin.Context) string {

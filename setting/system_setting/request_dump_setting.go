@@ -34,6 +34,10 @@ type RequestDumpSettings struct {
 	// IncludeUsage stores the billed usage block. Turning it off keeps the
 	// prompt and the answer but drops the token accounting.
 	IncludeUsage bool `json:"include_usage"`
+	// RetentionDays deletes archived files older than this many days. Zero means
+	// "keep forever", which is only safe on a volume someone else prunes: a busy
+	// gateway writes one file per request and nobody deletes them by hand.
+	RetentionDays int `json:"retention_days"`
 }
 
 // DefaultRequestDumpMaxBodyBytes is the per-body ceiling used when the operator
@@ -45,13 +49,19 @@ const DefaultRequestDumpMaxBodyBytes = 1 << 20
 // It sits next to the rolling log files so one volume mount covers both.
 const DefaultRequestDumpDirectory = "./logs/request-dump"
 
+// DefaultRequestDumpRetentionDays keeps three days of traffic. Long enough to
+// answer "what did this key send an hour ago", short enough that a busy gateway
+// cannot fill a disk before someone notices.
+const DefaultRequestDumpRetentionDays = 3
+
 var defaultRequestDumpSettings = RequestDumpSettings{
-	Enabled:      false,
-	Directory:    DefaultRequestDumpDirectory,
-	Channels:     []int{},
-	Groups:       []string{},
-	MaxBodyBytes: DefaultRequestDumpMaxBodyBytes,
-	IncludeUsage: true,
+	Enabled:       false,
+	Directory:     DefaultRequestDumpDirectory,
+	Channels:      []int{},
+	Groups:        []string{},
+	MaxBodyBytes:  DefaultRequestDumpMaxBodyBytes,
+	IncludeUsage:  true,
+	RetentionDays: DefaultRequestDumpRetentionDays,
 }
 
 func init() {
@@ -74,6 +84,22 @@ func (s *RequestDumpSettings) RequestDumpEffectiveDirectory() string {
 		return dir
 	}
 	return DefaultRequestDumpDirectory
+}
+
+// RequestDumpEffectiveRetentionDays resolves how long an archived file survives.
+// A negative value means "keep forever"; zero means the operator never touched
+// the field, so the default applies.
+func (s *RequestDumpSettings) RequestDumpEffectiveRetentionDays() int {
+	if s == nil {
+		return DefaultRequestDumpRetentionDays
+	}
+	if s.RetentionDays < 0 {
+		return 0
+	}
+	if s.RetentionDays == 0 {
+		return DefaultRequestDumpRetentionDays
+	}
+	return s.RetentionDays
 }
 
 // RequestDumpEffectiveMaxBodyBytes resolves the per-body ceiling, falling back

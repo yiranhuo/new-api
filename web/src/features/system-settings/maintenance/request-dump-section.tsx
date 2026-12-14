@@ -51,6 +51,7 @@ const requestDumpSchema = z.object({
     groups: z.string(),
     max_body_bytes: z.coerce.number().int().min(1024),
     include_usage: z.boolean(),
+    retention_days: z.coerce.number().int().min(0),
   }),
 })
 
@@ -64,6 +65,7 @@ type FlatRequestDumpDefaults = {
   'request_dump.groups': string[]
   'request_dump.max_body_bytes': number
   'request_dump.include_usage': boolean
+  'request_dump.retention_days': number
 }
 
 const parseNumberList = (raw: string): number[] =>
@@ -90,6 +92,7 @@ const buildFormDefaults = (
     groups: (defaults['request_dump.groups'] ?? []).join(', '),
     max_body_bytes: defaults['request_dump.max_body_bytes'],
     include_usage: defaults['request_dump.include_usage'],
+    retention_days: defaults['request_dump.retention_days'],
   },
 })
 
@@ -102,6 +105,7 @@ const normalizeFormValues = (
   'request_dump.groups': parseTextList(values.request_dump.groups),
   'request_dump.max_body_bytes': values.request_dump.max_body_bytes,
   'request_dump.include_usage': values.request_dump.include_usage,
+  'request_dump.retention_days': values.request_dump.retention_days,
 })
 
 interface Props {
@@ -232,6 +236,31 @@ export function RequestDumpSection(props: Props) {
                 <FormDescription>
                   {t(
                     'Bodies larger than this are truncated in the file and flagged rather than dropped, so one huge prompt cannot fill the disk.'
+                  )}
+                </FormDescription>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name='request_dump.retention_days'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('Keep for (days)')}</FormLabel>
+                <FormControl>
+                  <Input
+                    type='number'
+                    value={String(field.value ?? '')}
+                    onChange={(event) => field.onChange(event.target.value)}
+                    onBlur={field.onBlur}
+                    name={field.name}
+                    ref={field.ref}
+                    disabled={!enabled}
+                  />
+                </FormControl>
+                <FormDescription>
+                  {t(
+                    'Archived files older than this are deleted once an hour. 0 keeps everything forever, which fills the disk if nobody prunes it.'
                   )}
                 </FormDescription>
               </FormItem>

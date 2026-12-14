@@ -411,6 +411,7 @@ export type OperationsSettings = {
   'request_dump.groups': string[]
   'request_dump.max_body_bytes': number
   'request_dump.include_usage': boolean
+  'request_dump.retention_days': number
 }
 
 export type SecuritySettings = {

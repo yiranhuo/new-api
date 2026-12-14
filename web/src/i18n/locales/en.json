@@ -7848,6 +7848,16 @@
     "Restored the previous build": "Restored the previous build",
     "Rolled back from the upgrade panel": "Rolled back from the upgrade panel",
     "The new build is swapped in only after its checksum matches the published checksums file. The previous build is kept as *.upgrade-previous until the new process reports ready.": "The new build is swapped in only after its checksum matches the published checksums file. The previous build is kept as *.upgrade-previous until the new process reports ready.",
-    "The server did not come back within two minutes. Check the container or service logs, and roll back if needed.": "The server did not come back within two minutes. Check the container or service logs, and roll back if needed."
+    "The server did not come back within two minutes. Check the container or service logs, and roll back if needed.": "The server did not come back within two minutes. Check the container or service logs, and roll back if needed.",
+    "Keep for (days)": "Keep for (days)",
+    "Archived files older than this are deleted once an hour. 0 keeps everything forever, which fills the disk if nobody prunes it.": "Archived files older than this are deleted once an hour. 0 keeps everything forever, which fills the disk if nobody prunes it.",
+    "Request archive": "Request archive",
+    "Include token usage": "Include token usage",
+    "Record prompt, completion and cache token counts with each entry.": "Record prompt, completion and cache token counts with each entry.",
+    "Leave empty to archive every group.": "Leave empty to archive every group.",
+    "Leave empty to archive every channel.": "Leave empty to archive every channel.",
+    "Max body size (bytes)": "Max body size (bytes)",
+    "Bodies larger than this are truncated in the file and flagged rather than dropped, so one huge prompt cannot fill the disk.": "Bodies larger than this are truncated in the file and flagged rather than dropped, so one huge prompt cannot fill the disk.",
+    "Absolute path, or relative to the process working directory. In the official container /data is the persistent volume.": "Absolute path, or relative to the process working directory. In the official container /data is the persistent volume."
   }
 }
