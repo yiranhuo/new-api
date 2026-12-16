@@ -30,7 +30,7 @@ import {
   completeOrder,
   isApiSuccess,
 } from '../api'
-import type { TopupRecord } from '../types'
+import type { TopupRecord, TopupSummary } from '../types'
 
 // ============================================================================
 // Billing History Hook
@@ -41,54 +41,94 @@ interface UseBillingHistoryOptions {
   initialPage?: number
   /** Initial page size */
   initialPageSize?: number
+  /** Lock query to a specific user (admin per-user billing modal) */
+  fixedUserId?: number | null
+  /** Whether fetching is active (default true) */
+  enabled?: boolean
 }
 
 export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
-  const { initialPage = 1, initialPageSize = 10 } = options
+  const {
+    initialPage = 1,
+    initialPageSize = 10,
+    fixedUserId = null,
+    enabled = true,
+  } = options
   const isAdmin = useIsAdmin()
 
   const [records, setRecords] = useState<TopupRecord[]>([])
   const [total, setTotal] = useState(0)
+  const [summary, setSummary] = useState<TopupSummary | null>(null)
   const [page, setPage] = useState(initialPage)
   const [pageSize, setPageSize] = useState(initialPageSize)
   const [keyword, setKeyword] = useState('')
+  const [userFilterText, setUserFilterText] = useState('')
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(
+    fixedUserId
+  )
   const debouncedKeyword = useDebounce(keyword)
+  const debouncedUserText = useDebounce(userFilterText)
   const requestIdRef = useRef(0)
   const [loading, setLoading] = useState(false)
   const [completing, setCompleting] = useState(false)
+
+  useEffect(() => {
+    setSelectedUserId(fixedUserId)
+    setPage(1)
+  }, [fixedUserId])
+
+  const effectiveUserId = fixedUserId ?? selectedUserId
+  const effectiveUsername = fixedUserId ? '' : debouncedUserText
 
   /**
    * Fetch billing history
    */
   const fetchBillingHistory = useCallback(async () => {
+    if (!enabled) return
     const requestId = ++requestIdRef.current
     setLoading(true)
     try {
-      const response = isAdmin
-        ? await getAllBillingHistory(page, pageSize, debouncedKeyword)
-        : await getUserBillingHistory(page, pageSize, debouncedKeyword)
+      const response =
+        isAdmin || fixedUserId != null
+          ? await getAllBillingHistory(page, pageSize, debouncedKeyword, {
+              userId: effectiveUserId,
+              username: effectiveUsername,
+            })
+          : await getUserBillingHistory(page, pageSize, debouncedKeyword)
 
       if (requestId !== requestIdRef.current) return
 
       if (isApiSuccess(response) && response.data) {
         setRecords(response.data.items || [])
         setTotal(response.data.total || 0)
+        setSummary(response.data.summary ?? null)
       } else {
         handleServerError(response, i18next.t('Failed to load billing history'))
         setRecords([])
         setTotal(0)
+        setSummary(null)
       }
     } catch (error) {
       if (requestId !== requestIdRef.current) return
       handleServerError(error, i18next.t('Failed to load billing history'))
       setRecords([])
       setTotal(0)
+      setSummary(null)
     } finally {
       if (requestId === requestIdRef.current) {
         setLoading(false)
       }
     }
-  }, [debouncedKeyword, isAdmin, page, pageSize])
+  }, [
+    debouncedKeyword,
+    effectiveUserId,
+    effectiveUsername,
+    enabled,
+    fixedUserId,
+    isAdmin,
+    page,
+    pageSize,
+  ])
 
   /**
    * Complete a pending order (admin only)
@@ -146,25 +186,54 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
     setPage(1) // Reset to first page when searching
   }, [])
 
+  /**
+   * Filter by user (admin only)
+   */
+  const handleUserFilterChange = useCallback(
+    (username: string, userId?: number | null) => {
+      requestIdRef.current += 1
+      setUserFilterText(username)
+      setSelectedUserId(userId ?? null)
+      setPage(1)
+    },
+    []
+  )
+
   // Fetch data after the search draft has settled.
   useEffect(() => {
+    if (!enabled) return
     if (keyword !== debouncedKeyword) return
+    if (!fixedUserId && !selectedUserId && userFilterText !== debouncedUserText)
+      return
 
     fetchBillingHistory()
-  }, [debouncedKeyword, fetchBillingHistory, keyword])
+  }, [
+    debouncedKeyword,
+    debouncedUserText,
+    enabled,
+    fetchBillingHistory,
+    fixedUserId,
+    keyword,
+    selectedUserId,
+    userFilterText,
+  ])
 
   return {
     records,
     total,
+    summary,
     page,
     pageSize,
     keyword,
+    userFilterText,
+    selectedUserId,
     loading,
     completing,
     isAdmin,
     handlePageChange,
     handlePageSizeChange,
     handleSearch,
+    handleUserFilterChange,
     handleCompleteOrder,
     refresh: fetchBillingHistory,
   }

@@ -103,6 +103,38 @@ export async function getUser(id: number): Promise<ApiResponse<User>> {
   return res.data
 }
 
+export interface UserChannelRouteChannelSummary {
+  id: number
+  name: string
+  type: number
+  group: string
+  status: number
+  exclusive_users_only?: boolean
+}
+
+export interface UserChannelRoutesResponse {
+  user_id: number
+  channel_ids: number[]
+  channels: UserChannelRouteChannelSummary[]
+}
+
+export async function getUserChannelRoutes(
+  userId: number
+): Promise<ApiResponse<UserChannelRoutesResponse>> {
+  const res = await api.get(`/api/user/${userId}/channels`)
+  return res.data
+}
+
+export async function updateUserChannelRoutes(
+  userId: number,
+  channelIds: number[]
+): Promise<ApiResponse<{ user_id: number; channel_ids: number[] }>> {
+  const res = await api.put(`/api/user/${userId}/channels`, {
+    channel_ids: channelIds,
+  })
+  return res.data
+}
+
 /**
  * Create a new user. Creating an administrator requires an
  * `admin.user.create` proof.

@@ -46,6 +46,7 @@ export const userSchema = z.object({
   used_quota: z.number(),
   request_count: z.number(),
   group: z.string(),
+  price_ratio: z.number().optional(),
   aff_code: z.string().optional(),
   aff_count: z.number().optional(),
   aff_quota: z.number().optional(),
@@ -62,6 +63,7 @@ export const userSchema = z.object({
   admin_permissions: z
     .record(z.string(), z.record(z.string(), z.boolean()))
     .optional(),
+  channel_route_count: z.number().optional(),
 })
 export type User = z.infer<typeof userSchema>
 
@@ -124,6 +126,7 @@ export interface UserFormData {
   role?: number // Only used when creating user
   quota?: number // Only used when updating user
   group?: string // Only used when updating user
+  price_ratio?: number // Only used when updating user (0 = follow group default)
   remark?: string // Only used when updating user
   admin_permissions?: AdminPermissionMatrix
 }

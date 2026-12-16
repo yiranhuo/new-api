@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, type ReactNode } from 'react'
 
+import type { UserBillingHistoryTarget } from '@/features/users/components/dialogs/user-billing-history-dialog'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -40,6 +41,12 @@ interface UsageLogsContextValue {
   setSelectedUserId: (userId: number | null) => void
   userInfoDialogOpen: boolean
   setUserInfoDialogOpen: (open: boolean) => void
+  billingHistoryUser: UserBillingHistoryTarget | null
+  setBillingHistoryUser: (user: UserBillingHistoryTarget | null) => void
+  billingHistoryOpen: boolean
+  setBillingHistoryOpen: (open: boolean) => void
+  filterByUsername: ((username: string) => void) | null
+  setFilterByUsername: (handler: ((username: string) => void) | null) => void
   affinityTarget: ChannelAffinityInfo | null
   setAffinityTarget: (target: ChannelAffinityInfo | null) => void
   affinityDialogOpen: boolean
@@ -62,6 +69,14 @@ const UsageLogsContext = createContext<UsageLogsContextValue | undefined>(
 export function UsageLogsProvider({ children }: { children: ReactNode }) {
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null)
   const [userInfoDialogOpen, setUserInfoDialogOpen] = useState(false)
+  const [billingHistoryUser, setBillingHistoryUser] =
+    useState<UserBillingHistoryTarget | null>(null)
+  const [billingHistoryOpen, setBillingHistoryOpen] = useState(false)
+  const [filterByUsername, setFilterByUsernameState] = useState<
+    ((username: string) => void) | null
+  >(null)
+  const setFilterByUsername = (handler: ((username: string) => void) | null) =>
+    setFilterByUsernameState(() => handler)
   const [affinityTarget, setAffinityTarget] =
     useState<ChannelAffinityInfo | null>(null)
   const [affinityDialogOpen, setAffinityDialogOpen] = useState(false)
@@ -76,6 +91,12 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
         setSelectedUserId,
         userInfoDialogOpen,
         setUserInfoDialogOpen,
+        billingHistoryUser,
+        setBillingHistoryUser,
+        billingHistoryOpen,
+        setBillingHistoryOpen,
+        filterByUsername,
+        setFilterByUsername,
         affinityTarget,
         setAffinityTarget,
         affinityDialogOpen,

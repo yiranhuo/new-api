@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -120,6 +121,12 @@ func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usag
 	userGroupRatio, ok := ratio_setting.GetGroupGroupRatio(relayInfo.UserGroup, relayInfo.UsingGroup)
 	if ok {
 		actualGroupRatio = userGroupRatio
+	}
+	if relayInfo.UserId > 0 && !relayInfo.IsChannelTest {
+		if userPriceRatio, err := model.CacheGetUserPriceRatio(relayInfo.UserId); err == nil &&
+			userPriceRatio > 0 && !math.IsNaN(userPriceRatio) && !math.IsInf(userPriceRatio, 0) {
+			actualGroupRatio = userPriceRatio
+		}
 	}
 
 	quotaInfo := QuotaInfo{
@@ -243,7 +250,11 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 
 	logModel := modelName
 	logContent = append(logContent, extraContent...)
-	other := GenerateWssOtherInfo(ctx, relayInfo, usage, modelRatio, groupRatio,
+	logGroupRatio := groupRatio
+	if relayInfo.PriceData.GroupRatioInfo.UserPriceRatio > 0 && relayInfo.PriceData.GroupRatioInfo.BaseGroupRatio > 0 {
+		logGroupRatio = relayInfo.PriceData.GroupRatioInfo.BaseGroupRatio
+	}
+	other := GenerateWssOtherInfo(ctx, relayInfo, usage, modelRatio, logGroupRatio,
 		completionRatio.InexactFloat64(), audioRatio.InexactFloat64(), audioCompletionRatio.InexactFloat64(), modelPrice, relayInfo.PriceData.GroupRatioInfo.GroupSpecialRatio)
 	if tieredResult != nil {
 		InjectTieredBillingInfo(other, relayInfo, tieredResult)
@@ -382,7 +393,11 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 
 	logModel := billingModelName
 	logContent = append(logContent, extraContent...)
-	other := GenerateAudioOtherInfo(ctx, relayInfo, usage, modelRatio, groupRatio,
+	logGroupRatio := groupRatio
+	if relayInfo.PriceData.GroupRatioInfo.UserPriceRatio > 0 && relayInfo.PriceData.GroupRatioInfo.BaseGroupRatio > 0 {
+		logGroupRatio = relayInfo.PriceData.GroupRatioInfo.BaseGroupRatio
+	}
+	other := GenerateAudioOtherInfo(ctx, relayInfo, usage, modelRatio, logGroupRatio,
 		completionRatio.InexactFloat64(), audioRatio.InexactFloat64(), audioCompletionRatio.InexactFloat64(), modelPrice, relayInfo.PriceData.GroupRatioInfo.GroupSpecialRatio)
 	if tieredResult != nil {
 		InjectTieredBillingInfo(other, relayInfo, tieredResult)

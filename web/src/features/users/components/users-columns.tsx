@@ -199,9 +199,59 @@ export function useUsersColumns(): ColumnDef<User>[] {
         header: t('User Group'),
         cell: ({ row }) => {
           const group = row.getValue('group') as string
+          const priceRatio = row.original.price_ratio
+          const hasPriceRatio =
+            priceRatio != null && Number.isFinite(priceRatio) && priceRatio > 0
+          const channelRouteCount = row.original.channel_route_count ?? 0
           return (
             <BadgeCell>
-              <GroupBadge group={group} className='font-normal' />
+              <div className='flex flex-wrap items-center gap-1'>
+                <GroupBadge group={group} className='font-normal' />
+                {hasPriceRatio && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <StatusBadge
+                          label={`${priceRatio}x`}
+                          variant='warning'
+                          size='sm'
+                          copyable={false}
+                          className='font-mono font-normal'
+                        />
+                      }
+                    />
+                    <TooltipContent>
+                      <p className='text-xs'>
+                        {t('User Price Ratio')}: {priceRatio}x
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+                {channelRouteCount > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <StatusBadge
+                          label={t('{{count}} ch', {
+                            count: channelRouteCount,
+                          })}
+                          variant='info'
+                          size='sm'
+                          copyable={false}
+                          className='font-normal'
+                        />
+                      }
+                    />
+                    <TooltipContent>
+                      <p className='text-xs'>
+                        {t('Assigned to {{count}} specific channel(s)', {
+                          count: channelRouteCount,
+                        })}
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              </div>
             </BadgeCell>
           )
         },

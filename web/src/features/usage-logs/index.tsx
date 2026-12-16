@@ -16,14 +16,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { useCallback, useMemo } from 'react'
+import { getRouteApi } from '@tanstack/react-router'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 import type { NavGroup } from '@/components/layout/types'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CacheStatsDialog } from '@/features/system-settings/general/channel-affinity/cache-stats-dialog'
+import { UserBillingHistoryDialog } from '@/features/users/components/dialogs/user-billing-history-dialog'
 import { useSidebarConfig } from '@/hooks/use-sidebar-config'
 
 import { UserInfoDialog } from './components/dialogs/user-info-dialog'
@@ -57,7 +58,7 @@ const SECTION_META: Record<UsageLogsSectionId, { titleKey: string }> = {
 
 function UsageLogsContent() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
+  const navigate = route.useNavigate()
   const params = route.useParams()
   const activeCategory: UsageLogsSectionId =
     params.section && isUsageLogsSectionId(params.section)
@@ -67,10 +68,28 @@ function UsageLogsContent() {
     selectedUserId,
     userInfoDialogOpen,
     setUserInfoDialogOpen,
+    billingHistoryUser,
+    billingHistoryOpen,
+    setBillingHistoryOpen,
+    setFilterByUsername,
     affinityTarget,
     affinityDialogOpen,
     setAffinityDialogOpen,
   } = useUsageLogsContext()
+
+  useEffect(() => {
+    setFilterByUsername((username: string) => {
+      void navigate({
+        params: { section: activeCategory },
+        search: (prev) => ({
+          ...prev,
+          username,
+          page: 1,
+        }),
+      })
+    })
+    return () => setFilterByUsername(null)
+  }, [activeCategory, navigate, setFilterByUsername])
   const { canManageScope, viewScope, setViewScope } = useLogsViewScope()
   const tabNavGroups = useMemo<NavGroup[]>(
     () => [
@@ -162,6 +181,12 @@ function UsageLogsContent() {
         userId={selectedUserId}
         open={userInfoDialogOpen}
         onOpenChange={setUserInfoDialogOpen}
+      />
+
+      <UserBillingHistoryDialog
+        open={billingHistoryOpen}
+        onOpenChange={setBillingHistoryOpen}
+        user={billingHistoryUser}
       />
 
       <CacheStatsDialog

@@ -3,6 +3,7 @@ package helper
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -57,6 +58,16 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) hostty
 	} else {
 		// normal group ratio
 		groupRatioInfo.GroupRatio = ratio_setting.GetGroupRatio(relayInfo.UsingGroup)
+	}
+	groupRatioInfo.BaseGroupRatio = groupRatioInfo.GroupRatio
+
+	// User-level price ratio override (0 = unset, skip for channel tests).
+	if relayInfo != nil && relayInfo.UserId > 0 && !relayInfo.IsChannelTest {
+		if userPriceRatio, err := model.CacheGetUserPriceRatio(relayInfo.UserId); err == nil &&
+			userPriceRatio > 0 && !math.IsNaN(userPriceRatio) && !math.IsInf(userPriceRatio, 0) {
+			groupRatioInfo.UserPriceRatio = userPriceRatio
+			groupRatioInfo.GroupRatio = userPriceRatio
+		}
 	}
 
 	return groupRatioInfo

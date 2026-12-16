@@ -161,6 +161,9 @@ type ChannelOtherSettings struct {
 	// with no cost figure. It only affects what the console reports as cost; the
 	// amount charged to users comes from the model/group ratios as before.
 	UpstreamPriceRatio float64 `json:"upstream_price_ratio,omitempty"`
+	// ExclusiveUsersOnly restricts this channel to users explicitly assigned to
+	// it in user_channel_routes. Unassigned users skip this channel during routing.
+	ExclusiveUsersOnly bool `json:"exclusive_users_only,omitempty"`
 }
 
 func (s *ChannelOtherSettings) IsOpenRouterEnterprise() bool {

@@ -401,6 +401,7 @@ export type OperationsSettings = {
   'force_upstream_stream.enabled': boolean
   'force_upstream_stream.exclude_channels': number[]
   'force_upstream_stream.include_models': string[]
+  'user_channel_routing.fallback_to_default': boolean
   'gateway_signature.enabled': boolean
   'gateway_signature.profile': string
   'gateway_signature.groups': string[]

@@ -33,6 +33,7 @@ import {
   Trash2,
   RefreshCw,
   Loader2,
+  Users,
 } from 'lucide-react'
 import { useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -74,6 +75,7 @@ import {
 import type { Channel } from '../types'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
 import { useChannels } from './channels-provider'
+import { ChannelUsersDialog } from './dialogs/channel-users-dialog'
 
 interface DataTableRowActionsProps {
   row: Row<Channel>
@@ -89,6 +91,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.auth.user)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [usersDialogOpen, setUsersDialogOpen] = useState(false)
   const [isTesting, setIsTesting] = useState(false)
   const [isTogglingStatus, setIsTogglingStatus] = useState(false)
 
@@ -353,6 +356,24 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
             </DropdownMenuItem>
           )}
 
+          {/* Assigned Users (user-level channel routing) */}
+          <DropdownMenuItem
+            onSelect={(e) => {
+              e.preventDefault()
+              setUsersDialogOpen(true)
+            }}
+          >
+            {t('Assigned Users')}
+            {(channel.assigned_user_count ?? 0) > 0 && (
+              <span className='text-muted-foreground ml-1 text-xs'>
+                ({channel.assigned_user_count})
+              </span>
+            )}
+            <DropdownMenuShortcut>
+              <Users size={16} />
+            </DropdownMenuShortcut>
+          </DropdownMenuItem>
+
           <DropdownMenuSeparator />
 
           {/* Delete */}
@@ -387,6 +408,16 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           if (!canEditSensitive) return
           handleDeleteChannel(channel.id, queryClient)
           setDeleteConfirmOpen(false)
+        }}
+      />
+
+      <ChannelUsersDialog
+        open={usersDialogOpen}
+        onOpenChange={setUsersDialogOpen}
+        channel={{
+          id: channel.id,
+          name: channel.name,
+          group: channel.group,
         }}
       />
     </div>

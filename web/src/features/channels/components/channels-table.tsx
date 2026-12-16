@@ -496,7 +496,7 @@ export function ChannelsTable() {
     { label: t('All Groups'), value: 'all' },
     ...groupOptions.map((option) => ({
       ...option,
-      label: sensitiveVisible ? option.label : '••••',
+      label: option.label,
     })),
   ]
 

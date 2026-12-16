@@ -17,13 +17,26 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { ColumnDef } from '@tanstack/react-table'
-import { GitBranch, Sparkles, KeyRound } from 'lucide-react'
+import {
+  Filter,
+  GitBranch,
+  KeyRound,
+  ReceiptText,
+  Sparkles,
+  User as UserIcon,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge, type StatusBadgeProps } from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   Popover,
   PopoverContent,
@@ -94,6 +107,15 @@ function formatRatioCompact(ratio: number | undefined): string {
 }
 
 function getGroupRatio(other: LogOtherData | null): number | null {
+  const userPriceRatio = other?.user_price_ratio
+  if (
+    userPriceRatio != null &&
+    Number.isFinite(userPriceRatio) &&
+    userPriceRatio > 0
+  ) {
+    return userPriceRatio
+  }
+
   const userGroupRatio = other?.user_group_ratio
   if (
     userGroupRatio != null &&
@@ -320,16 +342,27 @@ function buildTypeDetailSegments(
         }
       }
     } else {
+      const userPriceRatio = other.user_price_ratio
+      const hasUserPriceRatio =
+        userPriceRatio != null &&
+        Number.isFinite(userPriceRatio) &&
+        userPriceRatio > 0
       const userGroupRatio = other.user_group_ratio
       const groupRatio = other.group_ratio
       const isUserGroup =
         userGroupRatio != null &&
         Number.isFinite(userGroupRatio) &&
         userGroupRatio !== -1
-      const effectiveRatio = isUserGroup ? userGroupRatio : groupRatio
-      const ratioLabel = isUserGroup
-        ? t('User Exclusive Ratio')
-        : t('Group Ratio')
+      const effectiveRatio = hasUserPriceRatio
+        ? userPriceRatio
+        : isUserGroup
+          ? userGroupRatio
+          : groupRatio
+      const ratioLabel = hasUserPriceRatio
+        ? t('User Price Ratio')
+        : isUserGroup
+          ? t('User Exclusive Ratio')
+          : t('Group Ratio')
 
       if (effectiveRatio != null && Number.isFinite(effectiveRatio)) {
         segments.push({
@@ -562,53 +595,94 @@ export function useCommonLogsColumns(
               sensitiveVisible,
               setSelectedUserId,
               setUserInfoDialogOpen,
+              setBillingHistoryUser,
+              setBillingHistoryOpen,
+              filterByUsername,
             } = useUsageLogsContext()
             const log = row.original
 
             if (!log.username) return null
 
             return (
-              <button
-                type='button'
-                className='flex items-center gap-1.5 text-left'
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setSelectedUserId(log.user_id)
-                  setUserInfoDialogOpen(true)
-                }}
-              >
-                <Avatar className='ring-border/60 size-6 ring-1 max-sm:hidden'>
-                  <AvatarFallback
-                    className={cn(
-                      'text-[11px] font-semibold',
-                      !sensitiveVisible && 'bg-muted text-muted-foreground'
-                    )}
-                    style={
-                      sensitiveVisible
-                        ? getUserAvatarStyle(log.username)
-                        : undefined
-                    }
-                  >
-                    {sensitiveVisible
-                      ? getUserAvatarFallback(log.username)
-                      : '•'}
-                  </AvatarFallback>
-                </Avatar>
-                <TooltipProvider delay={300}>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span className='text-muted-foreground max-w-[100px] truncate text-sm hover:underline' />
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <button
+                      type='button'
+                      className='flex items-center gap-1.5 text-left'
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  }
+                >
+                  <Avatar className='ring-border/60 size-6 ring-1 max-sm:hidden'>
+                    <AvatarFallback
+                      className={cn(
+                        'text-[11px] font-semibold',
+                        !sensitiveVisible && 'bg-muted text-muted-foreground'
+                      )}
+                      style={
+                        sensitiveVisible
+                          ? getUserAvatarStyle(log.username)
+                          : undefined
                       }
                     >
-                      {sensitiveVisible ? log.username : '••••'}
-                    </TooltipTrigger>
-                    {sensitiveVisible && log.username.length > 12 && (
-                      <TooltipContent side='top'>{log.username}</TooltipContent>
-                    )}
-                  </Tooltip>
-                </TooltipProvider>
-              </button>
+                      {sensitiveVisible
+                        ? getUserAvatarFallback(log.username)
+                        : '•'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <TooltipProvider delay={300}>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span className='text-muted-foreground max-w-[100px] truncate text-sm hover:underline' />
+                        }
+                      >
+                        {sensitiveVisible ? log.username : '••••'}
+                      </TooltipTrigger>
+                      {sensitiveVisible && log.username.length > 12 && (
+                        <TooltipContent side='top'>
+                          {log.username}
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                  </TooltipProvider>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align='start'
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {filterByUsername && (
+                    <DropdownMenuItem
+                      onClick={() => filterByUsername(log.username)}
+                    >
+                      <Filter className='mr-2 size-3.5' />
+                      {t('Filter Logs by User')}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setBillingHistoryUser({
+                        id: log.user_id,
+                        username: log.username,
+                      })
+                      setBillingHistoryOpen(true)
+                    }}
+                  >
+                    <ReceiptText className='mr-2 size-3.5' />
+                    {t('Billing History')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setSelectedUserId(log.user_id)
+                      setUserInfoDialogOpen(true)
+                    }}
+                  >
+                    <UserIcon className='mr-2 size-3.5' />
+                    {t('User Information')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )
           },
         }

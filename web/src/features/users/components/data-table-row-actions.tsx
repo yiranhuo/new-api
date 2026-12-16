@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useNavigate } from '@tanstack/react-router'
 import type { Row } from '@tanstack/react-table'
 import {
   Pencil,
@@ -28,6 +29,8 @@ import {
   ShieldAlert,
   Link2,
   CreditCard,
+  ReceiptText,
+  ScrollText,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -60,6 +63,7 @@ import {
 } from '../constants'
 import { getUserActionMessage } from '../lib'
 import type { User } from '../types'
+import { UserBillingHistoryDialog } from './dialogs/user-billing-history-dialog'
 import { UserBindingDialog } from './dialogs/user-binding-dialog'
 import { useUsers } from './users-provider'
 
@@ -76,6 +80,7 @@ interface DataTableRowActionsProps {
 
 export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const user = row.original
   const {
     setOpen,
@@ -88,6 +93,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const [resetTwoFAOpen, setResetTwoFAOpen] = useState(false)
   const [bindingDialogOpen, setBindingDialogOpen] = useState(false)
   const [subscriptionsDialogOpen, setSubscriptionsDialogOpen] = useState(false)
+  const [billingHistoryOpen, setBillingHistoryOpen] = useState(false)
 
   const handleEdit = () => {
     setCurrentRow(user)
@@ -275,6 +281,33 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           </DropdownMenuShortcut>
         </DropdownMenuItem>
 
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            setBillingHistoryOpen(true)
+          }}
+        >
+          {t('Billing History')}
+          <DropdownMenuShortcut>
+            <ReceiptText size={16} />
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem
+          onClick={() => {
+            void navigate({
+              to: '/usage-logs/$section',
+              params: { section: 'common' },
+              search: { username: user.username },
+            })
+          }}
+        >
+          {t('Usage Logs')}
+          <DropdownMenuShortcut>
+            <ScrollText size={16} />
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
+
         <DropdownMenuSeparator />
 
         <DropdownMenuItem
@@ -353,6 +386,18 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         onOpenChange={setSubscriptionsDialogOpen}
         user={{ id: user.id, username: user.username }}
         onSuccess={triggerRefresh}
+      />
+
+      <UserBillingHistoryDialog
+        open={billingHistoryOpen}
+        onOpenChange={setBillingHistoryOpen}
+        user={{
+          id: user.id,
+          username: user.username,
+          display_name: user.display_name,
+          quota: user.quota,
+          remark: user.remark,
+        }}
       />
     </div>
   )

@@ -18,8 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { Pencil } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Pencil, Search, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -35,6 +35,7 @@ import { PasswordInput } from '@/components/password-input'
 import { PasswordStrength } from '@/components/password-strength'
 import { PermissionMatrix } from '@/components/permission-matrix'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Combobox } from '@/components/ui/combobox'
 import {
   Form,
@@ -65,6 +66,9 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { getChannels } from '@/features/channels/api'
+import { CHANNEL_STATUS } from '@/features/channels/constants'
+import type { Channel } from '@/features/channels/types'
 import {
   ADMIN_PERMISSION_ACTIONS,
   ADMIN_PERMISSION_RESOURCES,
@@ -88,6 +92,9 @@ import {
   getUser,
   getGroups,
   getPermissionCatalog,
+  getUserChannelRoutes,
+  updateUserChannelRoutes,
+  type UserChannelRouteChannelSummary,
 } from '../api'
 import { BINDING_FIELDS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
 import {
@@ -118,6 +125,16 @@ export function UsersMutateDrawer({
   const currentUser = useAuthStore((s) => s.auth.user)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
+  // Channel routing state (user -> assigned channels)
+  const [selectedChannelIds, setSelectedChannelIds] = useState<number[]>([])
+  const [initialChannelIds, setInitialChannelIds] = useState<number[]>([])
+  const [assignedChannelSummaries, setAssignedChannelSummaries] = useState<
+    Record<number, UserChannelRouteChannelSummary>
+  >({})
+  const [channelGroupFilter, setChannelGroupFilter] = useState<string>('all')
+  const [channelSearch, setChannelSearch] = useState('')
+  const [candidateChannels, setCandidateChannels] = useState<Channel[]>([])
+  const [loadingChannels, setLoadingChannels] = useState(false)
   // Matrix as loaded from the server; an unchanged matrix is not resubmitted so
   // routine edits of an administrator do not require step-up verification.
   const loadedPermissions = useRef<AdminPermissionMatrix | undefined>(undefined)
@@ -146,22 +163,122 @@ export function UsersMutateDrawer({
   // Load existing data when updating
   useEffect(() => {
     if (open && isUpdate && currentRow) {
+      setChannelSearch('')
+      setChannelGroupFilter(currentRow.group || 'all')
       // For update, fetch fresh data
       getUser(currentRow.id)
         .then((result) => {
           if (result.success && result.data) {
             loadedPermissions.current = result.data.admin_permissions
             form.reset(transformUserToFormDefaults(result.data))
+            if (result.data.group) {
+              setChannelGroupFilter(result.data.group)
+            }
           } else {
             handleServerError(result, t('Failed to load'))
           }
         })
         .catch((error) => handleServerError(error, t('Failed to load')))
+
+      getUserChannelRoutes(currentRow.id)
+        .then((res) => {
+          if (res?.success && res.data) {
+            const ids = res.data.channel_ids || []
+            setSelectedChannelIds(ids)
+            setInitialChannelIds(ids)
+            const map: Record<number, UserChannelRouteChannelSummary> = {}
+            for (const ch of res.data.channels || []) {
+              map[ch.id] = ch
+            }
+            setAssignedChannelSummaries(map)
+          } else {
+            setSelectedChannelIds([])
+            setInitialChannelIds([])
+            setAssignedChannelSummaries({})
+          }
+        })
+        .catch(() => {
+          setSelectedChannelIds([])
+          setInitialChannelIds([])
+          setAssignedChannelSummaries({})
+        })
     } else if (open && !isUpdate) {
       // For create, reset to defaults
       form.reset(USER_FORM_DEFAULT_VALUES)
+      setSelectedChannelIds([])
+      setInitialChannelIds([])
+      setAssignedChannelSummaries({})
     }
   }, [open, isUpdate, currentRow, form, t])
+
+  // Load candidate channels for the selected group in update mode
+  useEffect(() => {
+    if (!open || !isUpdate) return
+    let cancelled = false
+    setLoadingChannels(true)
+    getChannels({
+      group: channelGroupFilter === 'all' ? undefined : channelGroupFilter,
+      p: 1,
+      page_size: 200,
+    })
+      .then((res) => {
+        if (cancelled) return
+        if (res?.success && res.data?.items) {
+          setCandidateChannels(res.data.items)
+        } else {
+          setCandidateChannels([])
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCandidateChannels([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingChannels(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, isUpdate, channelGroupFilter])
+
+  const filteredCandidateChannels = useMemo(() => {
+    const kw = channelSearch.trim().toLowerCase()
+    if (!kw) return candidateChannels
+    return candidateChannels.filter(
+      (ch) =>
+        ch.name.toLowerCase().includes(kw) ||
+        String(ch.id).includes(kw) ||
+        (ch.group || '').toLowerCase().includes(kw)
+    )
+  }, [candidateChannels, channelSearch])
+
+  const channelRoutesDirty = useMemo(() => {
+    const a = [...selectedChannelIds].sort((x, y) => x - y)
+    const b = [...initialChannelIds].sort((x, y) => x - y)
+    if (a.length !== b.length) return true
+    return a.some((val, idx) => val !== b[idx])
+  }, [selectedChannelIds, initialChannelIds])
+
+  const toggleAssignedChannel = (ch: {
+    id: number
+    name: string
+    type: number
+    group: string
+    status: number
+  }) => {
+    setSelectedChannelIds((prev) =>
+      prev.includes(ch.id) ? prev.filter((id) => id !== ch.id) : [...prev, ch.id]
+    )
+    setAssignedChannelSummaries((prev) => ({
+      ...prev,
+      [ch.id]: prev[ch.id] ?? {
+        id: ch.id,
+        name: ch.name,
+        type: ch.type,
+        group: ch.group,
+        status: ch.status,
+      },
+    }))
+  }
 
   const { meta: currencyMeta } = getCurrencyDisplay()
   const currencyLabel = getCurrencyLabel()
@@ -240,6 +357,19 @@ export function UsersMutateDrawer({
         : await createUser(payload, proofToken)
 
       if (result.success) {
+        if (isUpdate && currentRow && channelRoutesDirty) {
+          const routeRes = await updateUserChannelRoutes(
+            currentRow.id,
+            selectedChannelIds
+          )
+          if (!routeRes.success) {
+            handleServerError(
+              routeRes,
+              t('Failed to update user channel routing')
+            )
+            return
+          }
+        }
         toast.success(
           isUpdate
             ? t(SUCCESS_MESSAGES.USER_UPDATED)
@@ -454,6 +584,47 @@ export function UsersMutateDrawer({
 
                   <FormField
                     control={form.control}
+                    name='price_ratio'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('User Price Ratio')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            min={0}
+                            step='any'
+                            value={
+                              field.value && field.value > 0
+                                ? String(field.value)
+                                : ''
+                            }
+                            onChange={(e) => {
+                              const raw = e.target.value.trim()
+                              if (raw === '') {
+                                field.onChange(0)
+                                return
+                              }
+                              const parsed = Number(raw)
+                              if (Number.isFinite(parsed) && parsed >= 0) {
+                                field.onChange(parsed)
+                              }
+                            }}
+                            onBlur={field.onBlur}
+                            placeholder={t('Follow group default (0)')}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            'Overrides the group billing ratio for this user (e.g. 1.5 means 1.5x). Leave empty or 0 to use the group default.'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
                     name='quota_dollars'
                     render={({ field }) => (
                       <FormItem>
@@ -510,6 +681,153 @@ export function UsersMutateDrawer({
                       </FormItem>
                     )}
                   />
+                </SideDrawerSection>
+              )}
+
+              {/* User-Level Channel Routing (Update only) */}
+              {isUpdate && (
+                <SideDrawerSection>
+                  <div className='flex items-center justify-between gap-2'>
+                    <h3 className='text-sm font-medium'>
+                      {t('Assigned Channels')}
+                    </h3>
+                    {selectedChannelIds.length > 0 && (
+                      <Button
+                        type='button'
+                        variant='ghost'
+                        size='sm'
+                        className='h-6 px-2 text-xs'
+                        onClick={() => setSelectedChannelIds([])}
+                      >
+                        {t('Clear All')}
+                      </Button>
+                    )}
+                  </div>
+                  <p className='text-muted-foreground text-xs leading-relaxed'>
+                    {t(
+                      'Restrict this user to specific channels (accounts) within their group. Leave empty to use all available channels in the group.'
+                    )}
+                  </p>
+
+                  {selectedChannelIds.length > 0 && (
+                    <div className='flex flex-wrap gap-1.5'>
+                      {selectedChannelIds.map((cid) => {
+                        const info =
+                          assignedChannelSummaries[cid] ||
+                          candidateChannels.find((c) => c.id === cid)
+                        return (
+                          <span
+                            key={cid}
+                            className='bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium'
+                          >
+                            <span>
+                              #{cid}
+                              {info?.name ? ` ${info.name}` : ''}
+                            </span>
+                            <button
+                              type='button'
+                              aria-label={t('Remove')}
+                              className='hover:text-destructive rounded-full'
+                              onClick={() =>
+                                setSelectedChannelIds((prev) =>
+                                  prev.filter((id) => id !== cid)
+                                )
+                              }
+                            >
+                              <X className='size-3' />
+                            </button>
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  <div className='flex flex-wrap items-center gap-2'>
+                    <Select
+                      value={channelGroupFilter}
+                      onValueChange={(value) =>
+                        setChannelGroupFilter(value || 'all')
+                      }
+                    >
+                      <SelectTrigger className='h-8 w-40 text-xs'>
+                        <SelectValue placeholder={t('All Groups')} />
+                      </SelectTrigger>
+                      <SelectContent alignItemWithTrigger={false}>
+                        <SelectGroup>
+                          <SelectItem value='all'>
+                            {t('All Groups')}
+                          </SelectItem>
+                          {groups.map((g) => (
+                            <SelectItem key={g} value={g}>
+                              {g}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <div className='relative min-w-[140px] flex-1'>
+                      <Search className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2' />
+                      <Input
+                        value={channelSearch}
+                        onChange={(e) => setChannelSearch(e.target.value)}
+                        placeholder={t('Filter channels by name or ID...')}
+                        className='h-8 pl-8 text-xs'
+                      />
+                    </div>
+                  </div>
+
+                  <div className='max-h-48 space-y-1 overflow-y-auto rounded-md border p-2'>
+                    {loadingChannels && (
+                      <div className='text-muted-foreground py-4 text-center text-xs'>
+                        {t('Loading...')}
+                      </div>
+                    )}
+                    {!loadingChannels &&
+                      filteredCandidateChannels.length === 0 && (
+                        <div className='text-muted-foreground py-4 text-center text-xs'>
+                          {t('No matching channels')}
+                        </div>
+                      )}
+                    {!loadingChannels &&
+                      filteredCandidateChannels.map((ch) => {
+                        const checked = selectedChannelIds.includes(ch.id)
+                        const isEnabled = ch.status === CHANNEL_STATUS.ENABLED
+                        return (
+                          <label
+                            key={ch.id}
+                            className='hover:bg-accent/60 flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-xs'
+                          >
+                            <div className='flex min-w-0 items-center gap-2'>
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={() =>
+                                  toggleAssignedChannel(ch)
+                                }
+                              />
+                              <span className='text-muted-foreground shrink-0 font-mono'>
+                                #{ch.id}
+                              </span>
+                              <span className='truncate font-medium'>
+                                {ch.name}
+                              </span>
+                            </div>
+                            <div className='flex shrink-0 items-center gap-1.5'>
+                              <span className='text-muted-foreground max-w-[100px] truncate text-[11px]'>
+                                {ch.group}
+                              </span>
+                              <span
+                                className={`size-2 rounded-full ${
+                                  isEnabled
+                                    ? 'bg-emerald-500'
+                                    : 'bg-muted-foreground/40'
+                                }`}
+                                title={isEnabled ? t('Enabled') : t('Disabled')}
+                              />
+                            </div>
+                          </label>
+                        )
+                      })}
+                  </div>
                 </SideDrawerSection>
               )}
 

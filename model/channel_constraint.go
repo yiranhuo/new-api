@@ -10,6 +10,7 @@ import (
 
 var filterEvalOrder = []dto.ChannelFilterKind{
 	dto.FilterRequestPath,
+	dto.FilterUserChannelRoute,
 	dto.FilterTaskPluginEndpoint,
 	dto.FilterTaskPluginIdentity,
 	dto.FilterResponsesWebSocket,
@@ -100,6 +101,14 @@ func channelMatchesFilter(ch *Channel, modelName string, filter dto.ChannelFilte
 		}
 		config := ch.GetOtherSettings().AdvancedCustom
 		return config != nil && config.SupportsPathForModel(filter.RequestPath, modelName)
+	case dto.FilterUserChannelRoute:
+		if len(filter.AllowedChannelIDs) > 0 {
+			return slices.Contains(filter.AllowedChannelIDs, ch.Id)
+		}
+		if filter.UserId > 0 && IsChannelExclusiveUsersOnly(ch) {
+			return false
+		}
+		return true
 	case dto.FilterTaskPluginIdentity:
 		if filter.TaskPluginKey == "" {
 			return ch.Type != constant.ChannelTypeTaskPlugin || providerChannelServes(ch, filter.RequestPath, modelName)

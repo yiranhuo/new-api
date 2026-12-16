@@ -73,9 +73,11 @@ export function CommonLogMobileCard<TData>(props: {
   const config = getLogTypeConfig(log.type)
   const group = log.group || other?.group || ''
   const groupRatio =
-    other?.user_group_ratio != null && other.user_group_ratio !== -1
-      ? other.user_group_ratio
-      : other?.group_ratio
+    other?.user_price_ratio != null && other.user_price_ratio > 0
+      ? other.user_price_ratio
+      : other?.user_group_ratio != null && other.user_group_ratio !== -1
+        ? other.user_group_ratio
+        : other?.group_ratio
   const fields: Record<FieldName, LogField> = {
     model: {
       label: t('Model'),

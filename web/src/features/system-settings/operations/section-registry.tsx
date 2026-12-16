@@ -21,6 +21,7 @@ import { EmailSettingsSection } from '../integrations/email-settings-section'
 import { MonitoringSettingsSection } from '../integrations/monitoring-settings-section'
 import { WorkerSettingsSection } from '../integrations/worker-settings-section'
 import { ForceUpstreamStreamSection } from '../maintenance/force-upstream-stream-section'
+import { UserChannelRoutingSection } from '../maintenance/user-channel-routing-section'
 import { GatewaySignatureSection } from '../maintenance/gateway-signature-section'
 import { RequestDumpSection } from '../maintenance/request-dump-section'
 import { LogSettingsSection } from '../maintenance/log-settings-section'
@@ -155,6 +156,18 @@ const OPERATIONS_SECTIONS = [
             settings['force_upstream_stream.exclude_channels'] ?? [],
           'force_upstream_stream.include_models':
             settings['force_upstream_stream.include_models'] ?? [],
+        }}
+      />
+    ),
+  },
+  {
+    id: 'user-channel-routing',
+    titleKey: 'User Channel Routing',
+    build: (settings: OperationsSettings) => (
+      <UserChannelRoutingSection
+        defaultValues={{
+          'user_channel_routing.fallback_to_default':
+            settings['user_channel_routing.fallback_to_default'] ?? false,
         }}
       />
     ),

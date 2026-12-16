@@ -23,6 +23,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import { useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { AdminUserCombobox } from '@/components/admin-user-combobox'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
@@ -478,11 +479,12 @@ export function CommonLogsFilterBar<TData>(
       </LogsFilterField>
       {isAdmin && (
         <LogsFilterField>
-          <LogsFilterInput
+          <AdminUserCombobox
             placeholder={t('Username')}
             className={sensitiveInputClass}
+            inputClassName='h-8 text-sm'
             value={filters.username || ''}
-            onChange={(e) => handleChange('username', e.target.value)}
+            onChange={(username) => handleChange('username', username)}
             onKeyDown={handleKeyDown}
           />
         </LogsFilterField>

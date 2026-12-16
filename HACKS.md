@@ -75,3 +75,40 @@ second dollar scale.
 | `web/src/features/channels/components/drawers/channel-mutate-drawer.tsx` | `upstreamPriceRatioFields`. |
 | `web/src/features/usage-logs/components/log-cost-display.tsx` | `LogUpstreamCost`. |
 | `web/src/features/usage-logs/components/common-logs-stats.tsx` | `hasUpstreamCost`. |
+
+## User price ratio, channel Switch, user-channel routing, and topup user filter (added in `v1.0.0-rc.54-bree.22`)
+
+1. **User-level price ratio override**: `users.price_ratio` (`decimal(10,6) default 0`, `0` = follow group ratio). Cached in-process via `model/user_price_ratio_cache.go` (do not add float fields to Redis `UserBase` since `common.RedisHGetObj` has no float branch). Applied in `relay/helper/price.go` (`HandleGroupRatio`, skipped on channel tests), `service/quota.go`, and `service/task_billing.go`. Logs keep original `group_ratio` via `GroupRatioInfo.LogGroupRatio()` and write `user_price_ratio` separately; `attachUpstreamCostInfo` divides by effective `summary.GroupRatio` so upstream cost is unaffected.
+2. **Channel group filter fix + Switch status column**: `channels-table.tsx` keeps real group names in `groupFilterOptions` regardless of `sensitiveVisible`; `channels-columns.tsx` (`ChannelStatusCell`) and `channel-card.tsx` render a sliding `Switch` while preserving tag rows and `status === 3` (`Auto Disabled`) Tooltip (`wrap-anywhere`).
+3. **User-to-channel routing (`user_channel_routes`)**: New table `user_channel_routes (user_id, channel_id)` plus optional `channels.settings.exclusive_users_only` flag and system option `user_channel_routing.fallback_to_default` (default `false` = strict). Enforced via `dto.FilterUserChannelRoute` across `model/channel_constraint.go`, `service/channel_select.go`, and `middleware/distributor.go`. Bidirectional admin UI in user edit drawer and channel `Assigned Users` dialog.
+4. **Admin top-up & usage log user filtering**: `model/topup.go` (`QueryAllTopUps`) and `controller/topup.go` (`GetAllTopUps`) accept `user_id` / `username`, enrich `username`, and return `summary` totals. Shared `AdminUserCombobox` powers billing history, usage logs username filter, user row `UserBillingHistoryDialog` (orders + type=1 quota logs), and usage-log username quick menu.
+
+### Added files
+| Path | Purpose |
+| --- | --- |
+| `model/user_price_ratio_cache.go` | In-process TTL cache + invalidation for `users.price_ratio`. |
+| `model/user_channel_route.go` | `UserChannelRoute` model, in-memory cache, CRUD, exclusive fast check. |
+| `setting/system_setting/user_channel_routing_setting.go` | `user_channel_routing.fallback_to_default` setting. |
+| `controller/user_channel_route.go` | `/api/user/:id/channels` and `/api/channel/:id/users` handlers. |
+| `relay/helper/price_user_ratio_test.go` | Unit tests for user price ratio override, cache invalidation, and channel-test skip. |
+| `service/upstream_cost_user_ratio_test.go` | Verifies upstream cost invariance and log field separation under user price ratio. |
+| `service/user_channel_route_select_test.go` | End-to-end routing isolation, exclusivity, strict vs fallback, and delete cleanup tests. |
+| `model/topup_filter_test.go` | Unit tests for `QueryAllTopUps` user/username/keyword filtering and totals. |
+| `web/src/components/admin-user-combobox.tsx` | Async searchable user combobox for admin filters and dialogs. |
+| `web/src/features/users/components/dialogs/user-billing-history-dialog.tsx` | Per-user billing history dialog (online top-up orders + type=1 top-up logs + totals). |
+| `web/src/features/channels/components/dialogs/channel-users-dialog.tsx` | Channel-side assigned users & exclusive mode configuration dialog. |
+| `web/src/features/system-settings/maintenance/user-channel-routing-section.tsx` | Operations settings UI for `user_channel_routing.fallback_to_default`. |
+
+### Edited files
+| Path | Anchor to search on rebase |
+| --- | --- |
+| `model/user.go`, `model/channel.go`, `model/main.go` | `PriceRatio`, `ChannelRouteCount`, `AssignedUserCount`, `&UserChannelRoute{}`. |
+| `types/price_data.go`, `relay/helper/price.go`, `service/quota.go`, `service/task_billing.go`, `service/text_quota.go`, `service/log_info_generate.go` | `UserPriceRatio`, `LogGroupRatio`, `user_channel_fallback`. |
+| `relaykit/dto/channel_settings.go`, `dto/channel_constraints.go`, `model/channel_constraint.go`, `service/channel_select.go`, `middleware/distributor.go` | `ExclusiveUsersOnly`, `FilterUserChannelRoute`, `ApplyUserChannelRouteConstraint`. |
+| `model/topup.go`, `controller/topup.go`, `controller/user.go`, `controller/channel.go` | `QueryAllTopUps`, `attachUserChannelRouteCounts`, `attachChannelAssignedUserCounts`. |
+| `router/api-router.go`, `router/channel-router.go`, `middleware/access_token_routes.go` | `/:id/channels`, `/:id/users`. |
+| `web/src/features/channels/components/{channels-table,channels-columns,channel-card,data-table-row-actions}.tsx` | `ChannelStatusCell`, `ChannelUsersDialog`, `groupFilterOptions`. |
+| `web/src/features/users/{api,types,lib/user-form}.ts`, `web/src/features/users/components/{users-mutate-drawer,users-columns,data-table-row-actions}.tsx` | `price_ratio`, `Assigned Channels`, `UserBillingHistoryDialog`. |
+| `web/src/features/wallet/{api,types,hooks/use-billing-history}.ts`, `web/src/features/wallet/components/dialogs/billing-history-dialog.tsx` | `AdminUserCombobox`, `TopupSummary`. |
+| `web/src/features/usage-logs/{types,index}.tsx`, `web/src/features/usage-logs/components/{usage-logs-provider,common-logs-filter-bar,common-log-mobile-card,columns/common-logs-columns,dialogs/details-dialog}.tsx` | `user_price_ratio`, `billingHistoryUser`, `AdminUserCombobox`. |
+| `web/src/features/system-settings/{types,operations/index,operations/section-registry}.tsx` | `user-channel-routing`. |

@@ -580,29 +580,35 @@ func GetUserTopUps(c *gin.Context) {
 	common.ApiSuccess(c, pageInfo)
 }
 
-// GetAllTopUps 管理员获取全平台充值记录
+// GetAllTopUps 管理员获取全平台充值记录（支持按订单号 keyword、user_id、username 筛选）
 func GetAllTopUps(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
-	keyword := c.Query("keyword")
-
-	var (
-		topups []*model.TopUp
-		total  int64
-		err    error
-	)
-	if keyword != "" {
-		topups, total, err = model.SearchAllTopUps(keyword, pageInfo)
-	} else {
-		topups, total, err = model.GetAllTopUps(pageInfo)
+	filter := model.TopUpQueryFilter{
+		Keyword:  strings.TrimSpace(c.Query("keyword")),
+		Username: strings.TrimSpace(c.Query("username")),
 	}
+	if userIdStr := strings.TrimSpace(c.Query("user_id")); userIdStr != "" {
+		userId, err := strconv.Atoi(userIdStr)
+		if err != nil || userId <= 0 {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
+		filter.UserId = userId
+	}
+
+	topups, total, summary, err := model.QueryAllTopUps(filter, pageInfo)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 
-	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(topups)
-	common.ApiSuccess(c, pageInfo)
+	common.ApiSuccess(c, gin.H{
+		"page":      pageInfo.Page,
+		"page_size": pageInfo.PageSize,
+		"total":     int(total),
+		"items":     topups,
+		"summary":   summary,
+	})
 }
 
 type AdminCompleteTopupRequest struct {

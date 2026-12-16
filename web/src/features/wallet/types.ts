@@ -257,6 +257,8 @@ export interface TopupRecord {
   id: number
   /** User ID */
   user_id: number
+  /** Username (populated for admin queries) */
+  username?: string
   /** Topup amount (quota) */
   amount: number
   /** Payment amount (actual money paid) */
@@ -274,11 +276,21 @@ export interface TopupRecord {
 }
 
 /**
+ * Aggregated totals for successful top-up orders within the matched query scope
+ */
+export interface TopupSummary {
+  total_amount: number
+  total_money: number
+  success_count: number
+}
+
+/**
  * Billing history response
  */
 export interface BillingHistoryResponse {
   items: TopupRecord[]
   total: number
+  summary?: TopupSummary
 }
 
 /**

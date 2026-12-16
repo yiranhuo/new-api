@@ -24,8 +24,10 @@ import {
   ChevronDown,
   ChevronRight,
   ListOrdered,
+  Lock,
   Shuffle,
   SlidersHorizontal,
+  Users,
 } from 'lucide-react'
 import { useState, useMemo, useContext, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -40,6 +42,7 @@ import { TableId } from '@/components/table-id'
 import { TruncatedText } from '@/components/truncated-text'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Switch } from '@/components/ui/switch'
 import {
   Tooltip,
   TooltipContent,
@@ -62,6 +65,7 @@ import { truncateText } from '@/lib/utils'
 
 import { getCodexUsage, updateChannelBalance } from '../api'
 import {
+  CHANNEL_STATUS,
   CHANNEL_STATUS_CONFIG,
   CHANNEL_TYPE_TASK_PLUGIN,
   CHANNEL_TYPE_VLLM,
@@ -81,8 +85,10 @@ import {
   isMultiKeyChannel,
   parseModelsList,
   parseGroupsList,
+  parseChannelOtherSettings,
   parseChannelSettings,
   channelsQueryKeys,
+  handleToggleChannelStatus,
   handleUpdateChannelField,
   handleUpdateTagField,
   createChannelFieldUpdateScheduler,
@@ -102,6 +108,7 @@ import { useChannels } from './channels-provider'
 import { DataTableRowActions } from './data-table-row-actions'
 import { DataTableTagRowActions } from './data-table-tag-row-actions'
 import { BalanceQueryDialog } from './dialogs/balance-query-dialog'
+import { ChannelUsersDialog } from './dialogs/channel-users-dialog'
 import {
   CodexUsageDialog,
   type CodexUsageDialogData,
@@ -184,6 +191,197 @@ function UpstreamUpdateTags({ channel }: { channel: Channel }) {
               meta.pendingRemoveModels,
               'remove'
             )
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function ChannelStatusCell({ channel }: { channel: Channel }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [isToggling, setIsToggling] = useState(false)
+  const [usersDialogOpen, setUsersDialogOpen] = useState(false)
+
+  if (isTagAggregateRow(channel)) {
+    const childrenCount = (channel as TagRow).children?.length || 0
+    const hasEnabled = channel.status === CHANNEL_STATUS.ENABLED
+
+    if (hasEnabled) {
+      return (
+        <StatusBadge
+          label={`Active (${childrenCount})`}
+          variant='success'
+          size='sm'
+          copyable={false}
+          className='-ml-1.5'
+        />
+      )
+    }
+    return (
+      <StatusBadge
+        label={`Inactive (${childrenCount})`}
+        variant='neutral'
+        size='sm'
+        copyable={false}
+        className='-ml-1.5'
+      />
+    )
+  }
+
+  const status = channel.status
+  const isEnabled = status === CHANNEL_STATUS.ENABLED
+  const config =
+    CHANNEL_STATUS_CONFIG[status as keyof typeof CHANNEL_STATUS_CONFIG] ||
+    CHANNEL_STATUS_CONFIG[0]
+
+  const isMultiKey = isMultiKeyChannel(channel)
+  const keySize = channel.channel_info?.multi_key_size ?? 0
+  const disabledCount = channel.channel_info?.multi_key_status_list
+    ? Object.keys(channel.channel_info.multi_key_status_list).length
+    : 0
+  const enabledCount = Math.max(0, keySize - disabledCount)
+  const label =
+    isMultiKey && keySize > 0
+      ? `${t(config.label)} (${enabledCount}/${keySize})`
+      : t(config.label)
+
+  const handleToggle = async () => {
+    if (isToggling) return
+    setIsToggling(true)
+    try {
+      await handleToggleChannelStatus(channel.id, channel.status, queryClient)
+    } finally {
+      setIsToggling(false)
+    }
+  }
+
+  let statusIndicator: React.ReactNode = null
+  if (status === CHANNEL_STATUS.AUTO_DISABLED) {
+    let statusReason = ''
+    let statusTime = ''
+    try {
+      const otherInfo = channel.other_info
+        ? JSON.parse(channel.other_info)
+        : null
+      if (otherInfo) {
+        statusReason = otherInfo.status_reason || ''
+        statusTime = otherInfo.status_time
+          ? formatTimestampToDate(otherInfo.status_time)
+          : ''
+      }
+    } catch {
+      /* empty */
+    }
+
+    if (statusReason || statusTime) {
+      statusIndicator = (
+        <TooltipProvider delay={100}>
+          <Tooltip>
+            <TooltipTrigger render={<span />}>
+              <StatusBadge
+                label={label}
+                variant={config.variant}
+                size='sm'
+                copyable={false}
+              />
+            </TooltipTrigger>
+            <TooltipContent side='top' className='max-w-xs'>
+              <div className='space-y-1 text-xs'>
+                {statusReason && (
+                  <div className='wrap-anywhere'>
+                    {t('Reason:')} {translateServerText(t, statusReason)}
+                  </div>
+                )}
+                {statusTime && (
+                  <div>
+                    {t('Time:')} {statusTime}
+                  </div>
+                )}
+              </div>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )
+    } else {
+      statusIndicator = (
+        <StatusBadge
+          label={label}
+          variant={config.variant}
+          size='sm'
+          copyable={false}
+        />
+      )
+    }
+  } else if (isMultiKey && keySize > 0) {
+    statusIndicator = (
+      <span className='text-muted-foreground text-xs tabular-nums'>
+        ({enabledCount}/{keySize})
+      </span>
+    )
+  }
+
+  const assignedUserCount = channel.assigned_user_count ?? 0
+  const isExclusive =
+    parseChannelOtherSettings(channel.settings)?.exclusive_users_only === true
+
+  return (
+    <div
+      className='flex items-center gap-2'
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Switch
+        size='sm'
+        checked={isEnabled}
+        disabled={isToggling}
+        onCheckedChange={() => {
+          void handleToggle()
+        }}
+        aria-label={isEnabled ? t('Disable') : t('Enable')}
+      />
+      {statusIndicator}
+      {(assignedUserCount > 0 || isExclusive) && (
+        <TooltipProvider delay={100}>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type='button'
+                  onClick={() => setUsersDialogOpen(true)}
+                  className='bg-muted text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium transition-colors'
+                />
+              }
+            >
+              {isExclusive ? (
+                <Lock className='size-3' />
+              ) : (
+                <Users className='size-3' />
+              )}
+              <span>{assignedUserCount}</span>
+            </TooltipTrigger>
+            <TooltipContent side='top'>
+              <span className='text-xs'>
+                {isExclusive
+                  ? t('Exclusive channel: {{count}} assigned user(s)', {
+                      count: assignedUserCount,
+                    })
+                  : t('{{count}} assigned user(s)', {
+                      count: assignedUserCount,
+                    })}
+              </span>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
+      {usersDialogOpen && (
+        <ChannelUsersDialog
+          open={usersDialogOpen}
+          onOpenChange={setUsersDialogOpen}
+          channel={{
+            id: channel.id,
+            name: channel.name,
+            group: channel.group,
           }}
         />
       )}
@@ -994,116 +1192,7 @@ export function useChannelsColumns(
         accessorKey: 'status',
         header: t('Status'),
         meta: { mobileBadge: true },
-        cell: ({ row }) => {
-          const isTagRow = isTagAggregateRow(row.original)
-          const status = row.getValue('status') as number
-          const channel = row.original as Channel
-
-          // Tag row: show aggregated status
-          if (isTagRow) {
-            const childrenCount = (row.original as TagRow).children?.length || 0
-            const hasEnabled = status === 1
-
-            if (hasEnabled) {
-              return (
-                <StatusBadge
-                  label={`Active (${childrenCount})`}
-                  variant='success'
-                  size='sm'
-                  copyable={false}
-                  className='-ml-1.5'
-                />
-              )
-            } else {
-              return (
-                <StatusBadge
-                  label={`Inactive (${childrenCount})`}
-                  variant='neutral'
-                  size='sm'
-                  copyable={false}
-                  className='-ml-1.5'
-                />
-              )
-            }
-          }
-
-          // Regular channel row
-          const config =
-            CHANNEL_STATUS_CONFIG[
-              status as keyof typeof CHANNEL_STATUS_CONFIG
-            ] || CHANNEL_STATUS_CONFIG[0]
-
-          const isMultiKey = isMultiKeyChannel(channel)
-          const keySize = channel.channel_info?.multi_key_size ?? 0
-          const disabledCount = channel.channel_info?.multi_key_status_list
-            ? Object.keys(channel.channel_info.multi_key_status_list).length
-            : 0
-          const enabledCount = Math.max(0, keySize - disabledCount)
-          const label =
-            isMultiKey && keySize > 0
-              ? `${t(config.label)} (${enabledCount}/${keySize})`
-              : t(config.label)
-
-          // Auto-disabled: show reason and time tooltip
-          if (status === 3) {
-            let statusReason = ''
-            let statusTime = ''
-            try {
-              const otherInfo = channel.other_info
-                ? JSON.parse(channel.other_info)
-                : null
-              if (otherInfo) {
-                statusReason = otherInfo.status_reason || ''
-                statusTime = otherInfo.status_time
-                  ? formatTimestampToDate(otherInfo.status_time)
-                  : ''
-              }
-            } catch {
-              /* empty */
-            }
-
-            if (statusReason || statusTime) {
-              return (
-                <TooltipProvider delay={100}>
-                  <Tooltip>
-                    <TooltipTrigger render={<span />}>
-                      <StatusBadge
-                        label={label}
-                        variant={config.variant}
-                        size='sm'
-                        copyable={false}
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent side='top' className='max-w-xs'>
-                      <div className='space-y-1 text-xs'>
-                        {statusReason && (
-                          <div className='wrap-anywhere'>
-                            {t('Reason:')}{' '}
-                            {translateServerText(t, statusReason)}
-                          </div>
-                        )}
-                        {statusTime && (
-                          <div>
-                            {t('Time:')} {statusTime}
-                          </div>
-                        )}
-                      </div>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              )
-            }
-          }
-
-          return (
-            <StatusBadge
-              label={label}
-              variant={config.variant}
-              size='sm'
-              copyable={false}
-            />
-          )
-        },
+        cell: ({ row }) => <ChannelStatusCell channel={row.original} />,
         filterFn: (row, id, value) => {
           if (!value || value.length === 0 || value.includes('all')) {
             return true
@@ -1117,7 +1206,7 @@ export function useChannelsColumns(
           }
           return false
         },
-        size: 120,
+        size: 150,
         enableSorting: false,
       },
 

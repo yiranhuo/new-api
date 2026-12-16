@@ -40,6 +40,7 @@ const (
 	FilterTaskPluginEndpoint ChannelFilterKind = "task_plugin_endpoint"
 	FilterTaskPluginIdentity ChannelFilterKind = "task_plugin_identity"
 	FilterResponsesWebSocket ChannelFilterKind = "responses_websocket"
+	FilterUserChannelRoute   ChannelFilterKind = "user_channel_route"
 )
 
 type ChannelFilter struct {
@@ -51,6 +52,10 @@ type ChannelFilter struct {
 	// TaskPluginRelayOnly excludes endpoint candidates after an ordinary relay
 	// channel wins selection, so retries keep using the same protocol handler.
 	TaskPluginRelayOnly bool
+	// UserId and AllowedChannelIDs narrow selection to channels assigned to a
+	// user (and keep exclusive_users_only channels off limits to unassigned users).
+	UserId            int
+	AllowedChannelIDs []int
 }
 
 type ChannelConstraints struct {
@@ -70,6 +75,53 @@ func (cc *ChannelConstraints) AddFilter(f ChannelFilter) {
 		return
 	}
 	cc.Filters = append(cc.Filters, f)
+}
+
+func (cc *ChannelConstraints) HasFilterKind(kind ChannelFilterKind) bool {
+	if cc == nil {
+		return false
+	}
+	for _, f := range cc.Filters {
+		if f.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// HasUserChannelWhitelist reports whether the request carries a non-empty
+// user-to-channel whitelist constraint.
+func (cc *ChannelConstraints) HasUserChannelWhitelist() bool {
+	if cc == nil {
+		return false
+	}
+	for _, f := range cc.Filters {
+		if f.Kind == FilterUserChannelRoute && len(f.AllowedChannelIDs) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// FiltersWithUserChannelFallback returns a copy of Filters where any
+// FilterUserChannelRoute whitelist is relaxed to the default pool while still
+// honoring ExclusiveUsersOnly protection on other users' exclusive channels.
+func (cc *ChannelConstraints) FiltersWithUserChannelFallback() []ChannelFilter {
+	if cc == nil || len(cc.Filters) == 0 {
+		return nil
+	}
+	out := make([]ChannelFilter, 0, len(cc.Filters))
+	for _, f := range cc.Filters {
+		if f.Kind == FilterUserChannelRoute {
+			out = append(out, ChannelFilter{
+				Kind:   FilterUserChannelRoute,
+				UserId: f.UserId,
+			})
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }
 
 // ResolvedPin returns the winning pin after priority resolution.

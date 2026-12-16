@@ -101,6 +101,7 @@ export const channelSchema = z.object({
     multi_key_mode: 'random',
   }),
   settings: z.string().default('{}'), // other_settings JSON
+  assigned_user_count: z.number().optional(),
 })
 
 export type Channel = z.infer<typeof channelSchema>
@@ -158,6 +159,7 @@ export interface ChannelOtherSettings {
    * the cost shown in logs; users are still billed by model/group ratios.
    */
   upstream_price_ratio?: number
+  exclusive_users_only?: boolean
 }
 
 export interface AdvancedCustomConfig {

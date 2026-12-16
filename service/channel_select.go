@@ -13,8 +13,33 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 )
+
+const ginKeyUserChannelFallback = "user_channel_route_fallback"
+
+// ApplyUserChannelRouteConstraint attaches the authenticated user's channel
+// routing constraint (whitelist and/or exclusive-channel isolation) to c once.
+func ApplyUserChannelRouteConstraint(c *gin.Context) {
+	if c == nil {
+		return
+	}
+	userId := c.GetInt("id")
+	if userId <= 0 {
+		return
+	}
+	constraints := GetChannelConstraints(c)
+	if constraints.HasFilterKind(dto.FilterUserChannelRoute) {
+		return
+	}
+	allowed := model.CacheGetUserAllowedChannelIDs(userId)
+	constraints.AddFilter(dto.ChannelFilter{
+		Kind:              dto.FilterUserChannelRoute,
+		UserId:            userId,
+		AllowedChannelIDs: allowed,
+	})
+}
 
 func GetChannelConstraints(c *gin.Context) *dto.ChannelConstraints {
 	if c == nil {
@@ -117,7 +142,24 @@ func (p *RetryParam) ResetRetryNextTry() {
 //	Retry=3: GroupB, priority1 (startRetryIndex=2, priorityRetry=1)
 //	         分组B, 优先级1
 func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, error) {
-	filters := GetChannelConstraints(param.Ctx).Filters
+	ApplyUserChannelRouteConstraint(param.Ctx)
+	constraints := GetChannelConstraints(param.Ctx)
+	channel, group, err := selectRandomSatisfiedChannelWithFilters(param, constraints.Filters)
+	if channel != nil || err != nil {
+		return channel, group, err
+	}
+	if constraints.HasUserChannelWhitelist() && system_setting.GetUserChannelRoutingSettings().FallbackToDefault {
+		fallbackFilters := constraints.FiltersWithUserChannelFallback()
+		channel, group, err = selectRandomSatisfiedChannelWithFilters(param, fallbackFilters)
+		if channel != nil && err == nil && param.Ctx != nil {
+			param.Ctx.Set(ginKeyUserChannelFallback, true)
+		}
+		return channel, group, err
+	}
+	return nil, group, nil
+}
+
+func selectRandomSatisfiedChannelWithFilters(param *RetryParam, filters []dto.ChannelFilter) (*model.Channel, string, error) {
 	affinityRetryOffset := param.Ctx.GetInt(ginKeyChannelAffinityRetryOffset)
 
 	if param.TokenGroup == "auto" {
@@ -302,6 +344,7 @@ type ChannelSelectError struct {
 // filters. The group the channel was chosen from is returned for auto-group
 // callers. The caller still applies SetupContextForSelectedChannel.
 func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam) (*model.Channel, string, *ChannelSelectError) {
+	ApplyUserChannelRouteConstraint(c)
 	constraints := GetChannelConstraints(c)
 	if pin, found, overridden := constraints.ResolvedPin(); found {
 		for _, lost := range overridden {
@@ -317,7 +360,11 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 		if channel.Status != common.ChannelStatusEnabled {
 			return nil, "", pinnedChannelUnavailable(pin, http.StatusForbidden, i18n.MsgDistributorChannelDisabled)
 		}
-		if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, constraints.Filters); !ok {
+		effectiveFilters := constraints.Filters
+	if c != nil && c.GetBool(ginKeyUserChannelFallback) {
+		effectiveFilters = constraints.FiltersWithUserChannelFallback()
+	}
+	if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, effectiveFilters); !ok {
 			return nil, "", &ChannelSelectError{
 				StatusCode: http.StatusBadRequest, Code: types.ErrorCode(kind), MessageID: i18n.MsgDistributorNoAvailableChannel,
 				Params:     map[string]any{"Group": common.GetContextKeyString(c, constant.ContextKeyUsingGroup), "Model": modelName},
@@ -399,7 +446,11 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			}
 		}
 	}
-	if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, constraints.Filters); !ok {
+	effectiveFilters := constraints.Filters
+	if c != nil && c.GetBool(ginKeyUserChannelFallback) {
+		effectiveFilters = constraints.FiltersWithUserChannelFallback()
+	}
+	if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, effectiveFilters); !ok {
 		return nil, selectGroup, &ChannelSelectError{
 			StatusCode: http.StatusServiceUnavailable, Code: types.ErrorCodeModelNotFound, MessageID: i18n.MsgDistributorNoAvailableChannel,
 			Params:     map[string]any{"Group": common.GetContextKeyString(c, constant.ContextKeyUsingGroup), "Model": modelName},

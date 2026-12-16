@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -344,11 +345,30 @@ func GetAllUsers(c *gin.Context) {
 		return
 	}
 
+	attachUserChannelRouteCounts(users)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(users)
 
 	common.ApiSuccess(c, pageInfo)
 	return
+}
+
+func attachUserChannelRouteCounts(users []*model.User) {
+	if len(users) == 0 {
+		return
+	}
+	ids := make([]int, 0, len(users))
+	for _, u := range users {
+		if u != nil && u.Id > 0 {
+			ids = append(ids, u.Id)
+		}
+	}
+	counts := model.CacheGetUserChannelRouteCounts(ids)
+	for _, u := range users {
+		if u != nil {
+			u.ChannelRouteCount = counts[u.Id]
+		}
+	}
 }
 
 func SearchUsers(c *gin.Context) {
@@ -374,6 +394,7 @@ func SearchUsers(c *gin.Context) {
 		return
 	}
 
+	attachUserChannelRouteCounts(users)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(users)
 	common.ApiSuccess(c, pageInfo)
@@ -661,6 +682,10 @@ func UpdateUser(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
+	if math.IsNaN(updatedUser.PriceRatio) || math.IsInf(updatedUser.PriceRatio, 0) || updatedUser.PriceRatio < 0 {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
 	if err := common.Validate.StructExcept(&updatedUser, "Password"); err != nil {
 		common.ApiErrorT(c, "Invalid input {{error}}", map[string]any{"error": err.Error()})
 		return
@@ -684,6 +709,9 @@ func UpdateUser(c *gin.Context) {
 	auditParams := map[string]any{
 		"username": originUser.Username,
 		"id":       updatedUser.Id,
+	}
+	if updatedUser.PriceRatio != originUser.PriceRatio {
+		auditParams["price_ratio"] = updatedUser.PriceRatio
 	}
 	// Resetting a password or rewriting the admin permission matrix changes what
 	// the managed account can do or who can sign in to it.
@@ -725,6 +753,7 @@ func UpdateUser(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	model.InvalidateUserPriceRatioCache(updatedUser.Id)
 	recordManageAuditFor(c, updatedUser.Id, "user.update", auditParams)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

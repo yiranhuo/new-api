@@ -19,6 +19,18 @@ type GroupRatioInfo struct {
 	GroupRatio        float64
 	GroupSpecialRatio float64
 	HasSpecialRatio   bool
+	BaseGroupRatio    float64
+	UserPriceRatio    float64
+}
+
+// LogGroupRatio returns the underlying group ratio before any user-level
+// price ratio override, so logs preserve original group ratios for auditing
+// and repricing while recording user_price_ratio separately.
+func (g GroupRatioInfo) LogGroupRatio() float64 {
+	if g.UserPriceRatio > 0 && g.BaseGroupRatio > 0 {
+		return g.BaseGroupRatio
+	}
+	return g.GroupRatio
 }
 
 type PriceData struct {

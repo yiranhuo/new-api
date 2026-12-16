@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
@@ -15,6 +16,7 @@ import (
 type TopUp struct {
 	Id              int     `json:"id"`
 	UserId          int     `json:"user_id" gorm:"index"`
+	Username        string  `json:"username,omitempty" gorm:"-:all"`
 	Amount          int64   `json:"amount"`
 	Money           float64 `json:"money"`
 	TradeNo         string  `json:"trade_no" gorm:"unique;type:varchar(255);index"`
@@ -404,6 +406,148 @@ func SearchUserTopUps(userId int, keyword string, pageInfo *common.PageInfo) (to
 		return nil, 0, err
 	}
 	return topups, total, nil
+}
+
+// TopUpQueryFilter describes admin-side filtering options for querying top-up records.
+type TopUpQueryFilter struct {
+	Keyword  string
+	UserId   int
+	Username string
+}
+
+// TopUpSummary aggregates successful top-up totals for the matched query scope.
+type TopUpSummary struct {
+	TotalAmount  int64   `json:"total_amount"`
+	TotalMoney   float64 `json:"total_money"`
+	SuccessCount int64   `json:"success_count"`
+}
+
+// QueryAllTopUps queries platform top-up records with optional order keyword and
+// user_id / username filters, enriches returned rows with username, and returns
+// successful-order totals for the matched filter scope.
+func QueryAllTopUps(filter TopUpQueryFilter, pageInfo *common.PageInfo) (topups []*TopUp, total int64, summary *TopUpSummary, err error) {
+	tx := DB.Begin()
+	if tx.Error != nil {
+		return nil, 0, nil, tx.Error
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	summary = &TopUpSummary{}
+	query := tx.Model(&TopUp{})
+
+	if filter.UserId > 0 {
+		query = query.Where("user_id = ?", filter.UserId)
+	} else if username := strings.TrimSpace(filter.Username); username != "" {
+		var userIDs []int
+		if err = tx.Unscoped().Model(&User{}).Where("username = ?", username).Pluck("id", &userIDs).Error; err != nil {
+			tx.Rollback()
+			common.SysError(common.LogText("failed to lookup user by username for topups: %s", err.Error()))
+			return nil, 0, nil, common.NewMessage("Failed to search top-up records")
+		}
+		if len(userIDs) == 0 {
+			escaped := strings.ReplaceAll(username, "!", "!!")
+			escaped = strings.ReplaceAll(escaped, "%", "!%")
+			escaped = strings.ReplaceAll(escaped, "_", "!_")
+			pattern := "%" + escaped + "%"
+			if err = tx.Unscoped().Model(&User{}).
+				Where("username LIKE ? ESCAPE '!' OR display_name LIKE ? ESCAPE '!'", pattern, pattern).
+				Limit(200).
+				Pluck("id", &userIDs).Error; err != nil {
+				tx.Rollback()
+				common.SysError(common.LogText("failed to search users for topups: %s", err.Error()))
+				return nil, 0, nil, common.NewMessage("Failed to search top-up records")
+			}
+		}
+		if len(userIDs) == 0 {
+			if err = tx.Commit().Error; err != nil {
+				return nil, 0, nil, err
+			}
+			return []*TopUp{}, 0, summary, nil
+		}
+		query = query.Where("user_id IN ?", userIDs)
+	}
+
+	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
+		pattern, perr := sanitizeLikePattern(keyword)
+		if perr != nil {
+			tx.Rollback()
+			return nil, 0, nil, perr
+		}
+		query = query.Where("trade_no LIKE ? ESCAPE '!'", pattern)
+	}
+
+	if err = query.Session(&gorm.Session{}).Limit(searchTopUpCountHardLimit).Count(&total).Error; err != nil {
+		tx.Rollback()
+		common.SysError(common.LogText("failed to count topups: %s", err.Error()))
+		return nil, 0, nil, common.NewMessage("Failed to search top-up records")
+	}
+
+	var agg struct {
+		TotalAmount  int64   `gorm:"column:total_amount"`
+		TotalMoney   float64 `gorm:"column:total_money"`
+		SuccessCount int64   `gorm:"column:success_count"`
+	}
+	if err = query.Session(&gorm.Session{}).
+		Where("status = ?", common.TopUpStatusSuccess).
+		Select("COALESCE(SUM(amount), 0) AS total_amount, COALESCE(SUM(money), 0) AS total_money, COUNT(*) AS success_count").
+		Scan(&agg).Error; err != nil {
+		tx.Rollback()
+		common.SysError(common.LogText("failed to summarize topups: %s", err.Error()))
+		return nil, 0, nil, common.NewMessage("Failed to search top-up records")
+	}
+	summary.TotalAmount = agg.TotalAmount
+	summary.TotalMoney = agg.TotalMoney
+	summary.SuccessCount = agg.SuccessCount
+
+	if err = query.Session(&gorm.Session{}).
+		Order("id desc").
+		Limit(pageInfo.GetPageSize()).
+		Offset(pageInfo.GetStartIdx()).
+		Find(&topups).Error; err != nil {
+		tx.Rollback()
+		common.SysError(common.LogText("failed to fetch topups: %s", err.Error()))
+		return nil, 0, nil, common.NewMessage("Failed to search top-up records")
+	}
+
+	if len(topups) > 0 {
+		idSet := make(map[int]struct{}, len(topups))
+		ids := make([]int, 0, len(topups))
+		for _, item := range topups {
+			if item == nil || item.UserId <= 0 {
+				continue
+			}
+			if _, ok := idSet[item.UserId]; !ok {
+				idSet[item.UserId] = struct{}{}
+				ids = append(ids, item.UserId)
+			}
+		}
+		if len(ids) > 0 {
+			var users []struct {
+				Id       int    `gorm:"column:id"`
+				Username string `gorm:"column:username"`
+			}
+			if err = tx.Unscoped().Model(&User{}).Select("id", "username").Where("id IN ?", ids).Find(&users).Error; err == nil {
+				nameByID := make(map[int]string, len(users))
+				for _, u := range users {
+					nameByID[u.Id] = u.Username
+				}
+				for _, item := range topups {
+					if item != nil {
+						item.Username = nameByID[item.UserId]
+					}
+				}
+			}
+		}
+	}
+
+	if err = tx.Commit().Error; err != nil {
+		return nil, 0, nil, err
+	}
+	return topups, total, summary, nil
 }
 
 // SearchAllTopUps 按订单号搜索全平台充值记录（管理员使用，不限制时间窗口）

@@ -251,6 +251,16 @@ function BillingBreakdown(props: {
       value: `${formatRatio(effectiveGR)}x`,
     })
   }
+  if (
+    other.user_price_ratio != null &&
+    Number.isFinite(other.user_price_ratio) &&
+    other.user_price_ratio > 0
+  ) {
+    rows.push({
+      label: t('User Price Ratio'),
+      value: `${formatRatio(other.user_price_ratio)}x`,
+    })
+  }
 
   if (
     !isTieredExpr &&

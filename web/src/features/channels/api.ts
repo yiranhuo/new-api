@@ -219,6 +219,53 @@ export async function getChannel(id: number): Promise<GetChannelResponse> {
   return res.data
 }
 
+export interface ChannelAssignedUserSummary {
+  id: number
+  username: string
+  display_name: string
+  group: string
+  status: number
+}
+
+export interface ChannelUserRoutesResponse {
+  channel_id: number
+  channel_name: string
+  channel_group: string
+  exclusive_users_only: boolean
+  user_ids: number[]
+  users: ChannelAssignedUserSummary[]
+}
+
+export async function getChannelUserRoutes(
+  channelId: number
+): Promise<{ success: boolean; message?: string; data?: ChannelUserRoutesResponse }> {
+  const res = await api.get(
+    `/api/channel/${channelId}/users`,
+    channelActionConfig()
+  )
+  return res.data
+}
+
+export async function updateChannelUserRoutes(
+  channelId: number,
+  payload: { user_ids: number[]; exclusive_users_only?: boolean }
+): Promise<{
+  success: boolean
+  message?: string
+  data?: {
+    channel_id: number
+    exclusive_users_only: boolean
+    user_ids: number[]
+  }
+}> {
+  const res = await api.put(
+    `/api/channel/${channelId}/users`,
+    payload,
+    channelActionConfig()
+  )
+  return res.data
+}
+
 /**
  * Get channel operations summary for administrators
  */

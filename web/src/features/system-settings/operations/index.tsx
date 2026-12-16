@@ -67,6 +67,7 @@ const defaultOperationsSettings: OperationsSettings = {
   'force_upstream_stream.enabled': false,
   'force_upstream_stream.exclude_channels': [],
   'force_upstream_stream.include_models': [],
+  'user_channel_routing.fallback_to_default': false,
   'gateway_signature.enabled': false,
   'gateway_signature.profile': 'claude',
   'gateway_signature.groups': [],

@@ -57,9 +57,12 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, task *model
 	if info.PriceData.ModelRatio > 0 {
 		other.SetPublic("model_ratio", info.PriceData.ModelRatio)
 	}
-	other.SetPublic("group_ratio", info.PriceData.GroupRatioInfo.GroupRatio)
+	other.SetPublic("group_ratio", info.PriceData.GroupRatioInfo.LogGroupRatio())
 	if info.PriceData.GroupRatioInfo.HasSpecialRatio {
 		other.SetPublic("user_group_ratio", info.PriceData.GroupRatioInfo.GroupSpecialRatio)
+	}
+	if info.PriceData.GroupRatioInfo.UserPriceRatio > 0 {
+		other.SetPublic("user_price_ratio", info.PriceData.GroupRatioInfo.UserPriceRatio)
 	}
 	if info.IsModelMapped {
 		other.SetPublic("is_model_mapped", true)
@@ -418,6 +421,12 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		finalGroupRatio = userGroupRatio
 	} else {
 		finalGroupRatio = groupRatio
+	}
+	if task.UserId > 0 {
+		if userPriceRatio, err := model.CacheGetUserPriceRatio(task.UserId); err == nil &&
+			userPriceRatio > 0 && !math.IsNaN(userPriceRatio) && !math.IsInf(userPriceRatio, 0) {
+			finalGroupRatio = userPriceRatio
+		}
 	}
 
 	// 计算 OtherRatios 乘积（视频折扣、时长等）

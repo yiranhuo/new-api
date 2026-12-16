@@ -20,6 +20,7 @@ import { Search, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { AdminUserCombobox } from '@/components/admin-user-combobox'
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
 import {
@@ -68,17 +69,21 @@ export function BillingHistoryDialog({
   const {
     records,
     total,
+    summary,
     page,
     pageSize,
     keyword,
+    userFilterText,
+    selectedUserId,
     loading,
     completing,
     isAdmin,
     handlePageChange,
     handlePageSizeChange,
     handleSearch,
+    handleUserFilterChange,
     handleCompleteOrder,
-  } = useBillingHistory()
+  } = useBillingHistory({ enabled: open })
 
   const [confirmTradeNo, setConfirmTradeNo] = useState<string | null>(null)
   const { copyToClipboard, copiedText } = useCopyToClipboard({ notify: false })
@@ -109,8 +114,8 @@ export function BillingHistoryDialog({
       >
         <div className='min-h-0 space-y-3'>
           {/* Search and Filter Bar */}
-          <div className='flex items-center gap-2'>
-            <div className='relative flex-1'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <div className='relative min-w-[180px] flex-1'>
               <Search className='text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2' />
               <Input
                 placeholder={t('Search by order number...')}
@@ -119,6 +124,18 @@ export function BillingHistoryDialog({
                 className='h-9 pl-10'
               />
             </div>
+            {isAdmin && (
+              <AdminUserCombobox
+                value={userFilterText}
+                selectedUserId={selectedUserId}
+                onChange={(username, user) =>
+                  handleUserFilterChange(username, user?.id ?? null)
+                }
+                placeholder={t('Filter by user...')}
+                className='w-full sm:w-56'
+                inputClassName='h-9'
+              />
+            )}
             <Select
               items={[
                 { value: '10', label: t('10 / page') },
@@ -144,6 +161,35 @@ export function BillingHistoryDialog({
               </SelectContent>
             </Select>
           </div>
+
+          {isAdmin && summary && summary.success_count > 0 && (
+            <div className='bg-muted/50 text-muted-foreground flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs'>
+              <span>
+                {t('Completed Orders')}:{' '}
+                <strong className='text-foreground'>
+                  {summary.success_count}
+                </strong>
+              </span>
+              <div className='flex items-center gap-4'>
+                <span>
+                  {t('Total Recharged')}:{' '}
+                  <strong className='text-emerald-600 dark:text-emerald-400'>
+                    {formatCurrencyFromUSD(summary.total_amount, {
+                      digitsLarge: 2,
+                      digitsSmall: 2,
+                      abbreviate: false,
+                    })}
+                  </strong>
+                </span>
+                <span>
+                  {t('Total Paid')}:{' '}
+                  <strong className='text-foreground'>
+                    {formatNumber(summary.total_money)}
+                  </strong>
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Records List */}
           <div className='max-h-[min(54vh,520px)] overflow-y-auto pr-1'>
@@ -214,10 +260,16 @@ export function BillingHistoryDialog({
                             </Button>
                             {isAdmin && record.user_id != null && (
                               <StatusBadge
-                                label={`${t('User ID')}: ${record.user_id}`}
+                                label={
+                                  record.username
+                                    ? `${record.username} (#${record.user_id})`
+                                    : `${t('User ID')}: ${record.user_id}`
+                                }
                                 variant='neutral'
                                 size='sm'
-                                copyText={String(record.user_id)}
+                                copyText={
+                                  record.username || String(record.user_id)
+                                }
                               />
                             )}
                           </div>

@@ -64,7 +64,8 @@ type Channel struct {
 	Keys []string `json:"-" gorm:"-"`
 	// BalanceDetail is the last balance query in channel responses; see
 	// GetBalanceDetail.
-	BalanceDetail *ChannelBalanceDetail `json:"balance_detail,omitempty" gorm:"-"`
+	BalanceDetail     *ChannelBalanceDetail `json:"balance_detail,omitempty" gorm:"-"`
+	AssignedUserCount int                   `json:"assigned_user_count,omitempty" gorm:"-"`
 }
 
 const ChannelStatusReasonAllKeysDisabled = "All keys are disabled"
@@ -691,6 +692,7 @@ func (channel *Channel) Delete() error {
 		return err
 	}
 	defer BumpSyncTopic(SyncTopicChannels)
+	_ = DeleteUserChannelRoutesByChannel(channel.Id)
 	err = channel.DeleteAbilities()
 	return err
 }
