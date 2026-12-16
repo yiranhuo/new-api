@@ -42,8 +42,8 @@ func TestUpstreamCostInvariantToUserPriceRatioAndLogPreservesGroupRatio(t *testi
 		},
 	}
 
-	billedWithOverride := int(baseQuota * userPriceRatio)   // 600_000
-	billedWithoutOverride := int(baseQuota * groupRatio)    // 850_000
+	billedWithOverride := int(baseQuota * userPriceRatio) // 600_000
+	billedWithoutOverride := int(baseQuota * groupRatio)  // 850_000
 	costWithOverride := UpstreamCostQuotaConverted(relayInfo, billedWithOverride, relayInfo.PriceData.GroupRatioInfo.GroupRatio)
 	costWithoutOverride := UpstreamCostQuotaConverted(relayInfo, billedWithoutOverride, groupRatio)
 
@@ -62,7 +62,10 @@ func TestUpstreamCostInvariantToUserPriceRatioAndLogPreservesGroupRatio(t *testi
 		relayInfo.PriceData.GroupRatioInfo.GroupSpecialRatio,
 	)
 	require.NotNil(t, other)
-	pub := other.Snapshot()
-	assert.InDelta(t, groupRatio, pub["group_ratio"], 1e-9, "log group_ratio should keep original group ratio")
-	assert.InDelta(t, userPriceRatio, pub["user_price_ratio"], 1e-9, "log should record user_price_ratio separately")
+	snap := other.Snapshot()
+	assert.InDelta(t, groupRatio, snap["group_ratio"], 1e-9, "log group_ratio should keep original group ratio")
+	assert.NotContains(t, snap, "user_price_ratio", "user_price_ratio must NOT be exposed in top-level public log fields")
+	adminInfo, ok := snap["admin_info"].(map[string]any)
+	require.True(t, ok, "admin_info must be populated")
+	assert.InDelta(t, userPriceRatio, adminInfo["user_price_ratio"], 1e-9, "log should record user_price_ratio under admin_info")
 }

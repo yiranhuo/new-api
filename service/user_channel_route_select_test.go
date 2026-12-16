@@ -5,7 +5,10 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 
 	"github.com/gin-gonic/gin"
@@ -170,9 +173,65 @@ func TestUserChannelRoutingSelectionIsolationAndFallback(t *testing.T) {
 		}
 	})
 
-	t.Run("deleting channel cleans up user_channel_routes cache", func(t *testing.T) {
+	t.Run("auto group fallback restores group index and succeeds on default pool", func(t *testing.T) {
+		// Disable ch5 too so none of userA's whitelisted channels (ch1, ch2, ch5) are enabled in any auto group.
+		require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", ch5.Id).Update("status", common.ChannelStatusManuallyDisabled).Error)
+		require.NoError(t, db.Model(&model.Ability{}).Where("channel_id = ?", ch5.Id).Update("enabled", false).Error)
+		model.InitChannelCache()
+
+		oldAutoGroups := setting.AutoGroups2JsonString()
+		oldUsableGroups := setting.GetUserUsableGroupsCopy()
+		oldRatios := ratio_setting.GetGroupRatioCopy()
+		t.Cleanup(func() {
+			_ = setting.UpdateAutoGroupsByJsonString(oldAutoGroups)
+			_ = setting.UpdateUserUsableGroupsByJSONString(mustMarshalJSON(t, oldUsableGroups))
+			_ = ratio_setting.UpdateGroupRatioByJSONString(mustMarshalJSON(t, oldRatios))
+		})
+		require.NoError(t, setting.UpdateAutoGroupsByJsonString(`["vip","other"]`))
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"vip":"vip","other":"other"}`))
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"vip":1.0,"other":1.0}`))
+
+		system_setting.GetUserChannelRoutingSettings().FallbackToDefault = true
+		cAuto, _ := gin.CreateTestContext(httptest.NewRecorder())
+		cAuto.Set("id", userA.Id)
+		common.SetContextKey(cAuto, constant.ContextKeyUserGroup, "vip")
+		retry := 0
+		ch, selectedGroup, selectErr := SelectChannelForRequest(cAuto, "claude-sonnet-4", &RetryParam{
+			Ctx:        cAuto,
+			TokenGroup: "auto",
+			ModelName:  "claude-sonnet-4",
+			Retry:      &retry,
+		})
+		require.Nil(t, selectErr)
+		require.NotNil(t, ch)
+		assert.Equal(t, ch4.Id, ch.Id)
+		assert.Equal(t, "vip", selectedGroup)
+		assert.True(t, cAuto.GetBool(ginKeyUserChannelFallback))
+	})
+
+	t.Run("deleting channel (single, batch, disabled) cleans up user_channel_routes cache", func(t *testing.T) {
 		require.NoError(t, ch3.Delete())
 		assert.Empty(t, model.CacheGetUserAllowedChannelIDs(userB.Id))
 		assert.Empty(t, model.CacheGetChannelAssignedUserIDs(ch3.Id))
+
+		// BatchDeleteChannels removes routes for deleted channels.
+		_, err := model.BatchDeleteChannels([]int{ch1.Id})
+		require.NoError(t, err)
+		assert.NotContains(t, model.CacheGetUserAllowedChannelIDs(userA.Id), ch1.Id)
+		assert.Empty(t, model.CacheGetChannelAssignedUserIDs(ch1.Id))
+
+		// DeleteDisabledChannel prunes routes pointing to ch2 & ch5 (both manually disabled).
+		_, err = model.DeleteDisabledChannel()
+		require.NoError(t, err)
+		assert.Empty(t, model.CacheGetUserAllowedChannelIDs(userA.Id))
+		assert.Empty(t, model.CacheGetChannelAssignedUserIDs(ch2.Id))
+		assert.Empty(t, model.CacheGetChannelAssignedUserIDs(ch5.Id))
 	})
+}
+
+func mustMarshalJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := common.Marshal(v)
+	require.NoError(t, err)
+	return string(b)
 }

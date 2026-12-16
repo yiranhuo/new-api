@@ -106,7 +106,9 @@ export function UserBillingHistoryDialog({
 
   useEffect(() => {
     setProfile(user)
+    setActiveTab('orders')
     setLogPage(1)
+    handleSearch('')
     if (!open || !user?.id) return
     if (user.quota != null) return
     let cancelled = false

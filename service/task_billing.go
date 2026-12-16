@@ -62,7 +62,7 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, task *model
 		other.SetPublic("user_group_ratio", info.PriceData.GroupRatioInfo.GroupSpecialRatio)
 	}
 	if info.PriceData.GroupRatioInfo.UserPriceRatio > 0 {
-		other.SetPublic("user_price_ratio", info.PriceData.GroupRatioInfo.UserPriceRatio)
+		other.SetAdmin("user_price_ratio", info.PriceData.GroupRatioInfo.UserPriceRatio)
 	}
 	if info.IsModelMapped {
 		other.SetPublic("is_model_mapped", true)
@@ -423,7 +423,9 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		finalGroupRatio = groupRatio
 	}
 	if task.UserId > 0 {
-		if userPriceRatio, err := model.CacheGetUserPriceRatio(task.UserId); err == nil &&
+		if groupOverride := model.CacheGetUserGroupRate(task.UserId, group); groupOverride > 0 {
+			finalGroupRatio = groupOverride
+		} else if userPriceRatio, err := model.CacheGetUserPriceRatio(task.UserId); err == nil &&
 			userPriceRatio > 0 && !math.IsNaN(userPriceRatio) && !math.IsInf(userPriceRatio, 0) {
 			finalGroupRatio = userPriceRatio
 		}

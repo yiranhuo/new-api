@@ -78,7 +78,10 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
   }, [fixedUserId])
 
   const effectiveUserId = fixedUserId ?? selectedUserId
-  const effectiveUsername = fixedUserId ? '' : debouncedUserText
+  // When a concrete user is selected, the username is redundant and would
+  // trigger a second request once the debounced text settles.
+  const effectiveUsername =
+    fixedUserId || selectedUserId ? '' : debouncedUserText
 
   /**
    * Fetch billing history
@@ -203,7 +206,14 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
   useEffect(() => {
     if (!enabled) return
     if (keyword !== debouncedKeyword) return
-    if (!fixedUserId && !selectedUserId && userFilterText !== debouncedUserText)
+    // Allow plain username searches (admin typed a name without picking a
+    // user from the combobox); only wait while the debounced value is stale.
+    if (
+      !fixedUserId &&
+      !selectedUserId &&
+      userFilterText.trim() !== '' &&
+      userFilterText !== debouncedUserText
+    )
       return
 
     fetchBillingHistory()

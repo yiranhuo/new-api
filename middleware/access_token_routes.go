@@ -108,6 +108,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	// router/api-router.go: /api/user (admin)
 	"GET /api/user/":                                   accessTokenScopeRule("user:read"),
 	"GET /api/user/topup":                              accessTokenScopeRule("billing:read"),
+	"GET /api/user/balance_history":                    accessTokenScopeRule("billing:read"),
 	"POST /api/user/topup/complete":                    accessTokenScopeRule("billing:write"),
 	"GET /api/user/search":                             accessTokenScopeRule("user:read"),
 	"GET /api/user/:id/oauth/bindings":                 accessTokenScopeRule("user:read"),
@@ -265,11 +266,14 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/data/flow/self":                   accessTokenScopeRule("usage:read"),
 
 	// router/api-router.go: /api/group, /api/prefill_group
-	"GET /api/group/":               accessTokenScopeRule("group:read"),
-	"GET /api/prefill_group/":       accessTokenScopeRule("group:read"),
-	"POST /api/prefill_group/":      accessTokenScopeRule("group:write"),
-	"PUT /api/prefill_group/":       accessTokenScopeRule("group:write"),
-	"DELETE /api/prefill_group/:id": accessTokenScopeRule("group:write"),
+	"GET /api/group/":                    accessTokenScopeRule("group:read"),
+	"GET /api/group/rate_multipliers":    accessTokenScopeRule("group:read"),
+	"PUT /api/group/rate_multipliers":    accessTokenScopeRule("group:write"),
+	"DELETE /api/group/rate_multipliers": accessTokenScopeRule("group:write"),
+	"GET /api/prefill_group/":            accessTokenScopeRule("group:read"),
+	"POST /api/prefill_group/":           accessTokenScopeRule("group:write"),
+	"PUT /api/prefill_group/":            accessTokenScopeRule("group:write"),
+	"DELETE /api/prefill_group/:id":      accessTokenScopeRule("group:write"),
 
 	// router/api-router.go: /api/mj, /api/task
 	"GET /api/mj/self":                 accessTokenScopeRule("usage:read"),

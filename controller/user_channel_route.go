@@ -42,8 +42,14 @@ func GetUserChannelRoutes(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
-	if _, err := model.GetUserById(userId, false); err != nil {
+	originUser, err := model.GetUserById(userId, false)
+	if err != nil {
 		common.ApiError(c, err)
+		return
+	}
+	myRole := c.GetInt("role")
+	if !canManageTargetRole(myRole, originUser.Role) {
+		common.ApiErrorT(c, "No permission to access users of same or higher level")
 		return
 	}
 
@@ -94,7 +100,7 @@ func UpdateUserChannelRoutes(c *gin.Context) {
 		return
 	}
 	myRole := c.GetInt("role")
-	if !canManageTargetRole(myRole, originUser.Role) && c.GetInt("id") != originUser.Id {
+	if !canManageTargetRole(myRole, originUser.Role) {
 		common.ApiErrorT(c, "No permission to update users of same or higher permission level")
 		return
 	}
@@ -196,6 +202,47 @@ func UpdateChannelUserRoutes(c *gin.Context) {
 		return
 	}
 
+	myRole := c.GetInt("role")
+	if myRole != common.RoleRootUser {
+		oldSet := make(map[int]struct{})
+		for _, uid := range model.CacheGetChannelAssignedUserIDs(channelId) {
+			oldSet[uid] = struct{}{}
+		}
+		newSet := make(map[int]struct{}, len(req.UserIDs))
+		for _, uid := range req.UserIDs {
+			if uid > 0 {
+				newSet[uid] = struct{}{}
+			}
+		}
+		changedIDs := make([]int, 0)
+		for uid := range newSet {
+			if _, existed := oldSet[uid]; !existed {
+				changedIDs = append(changedIDs, uid)
+			}
+		}
+		for uid := range oldSet {
+			if _, kept := newSet[uid]; !kept {
+				changedIDs = append(changedIDs, uid)
+			}
+		}
+		if len(changedIDs) > 0 {
+			var changedUsers []struct {
+				Id   int `gorm:"column:id"`
+				Role int `gorm:"column:role"`
+			}
+			if err := model.DB.Model(&model.User{}).Select("id", "role").Where("id IN ?", changedIDs).Find(&changedUsers).Error; err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			for _, u := range changedUsers {
+				if !canManageTargetRole(myRole, u.Role) {
+					common.ApiErrorT(c, "No permission to update users of same or higher permission level")
+					return
+				}
+			}
+		}
+	}
+
 	if err := model.ReplaceChannelUserRoutes(channelId, req.UserIDs); err != nil {
 		common.ApiError(c, err)
 		return
@@ -219,7 +266,8 @@ func UpdateChannelUserRoutes(c *gin.Context) {
 	if saved == nil {
 		saved = []int{}
 	}
-	recordManageAuditFor(c, channelId, "channel.user_routes.update", map[string]any{
+	recordManageAudit(c, "channel.user_routes.update", map[string]any{
+		"channel_id":           channelId,
 		"channel_name":         channel.Name,
 		"user_ids":             saved,
 		"exclusive_users_only": exclusive,

@@ -141,14 +141,57 @@ func (p *RetryParam) ResetRetryNextTry() {
 //
 //	Retry=3: GroupB, priority1 (startRetryIndex=2, priorityRetry=1)
 //	         分组B, 优先级1
+func restoreContextKey(c *gin.Context, key constant.ContextKey, existed bool, value any) {
+	if c == nil {
+		return
+	}
+	if existed {
+		common.SetContextKey(c, key, value)
+	} else if c.Keys != nil {
+		delete(c.Keys, string(key))
+	}
+}
+
 func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, error) {
 	ApplyUserChannelRouteConstraint(param.Ctx)
 	constraints := GetChannelConstraints(param.Ctx)
+
+	var (
+		hasAutoGroupIdx     bool
+		savedAutoGroupIdx   any
+		hasAutoGroupRetry   bool
+		savedAutoGroupRetry any
+		hasAutoGroup        bool
+		savedAutoGroup      any
+		savedRetry          int
+		hasAffinityOffset   bool
+		savedAffinityOffset any
+	)
+	canFallback := constraints.HasUserChannelWhitelist() && system_setting.GetUserChannelRoutingSettings().FallbackToDefault
+	if canFallback && param != nil && param.Ctx != nil {
+		savedAutoGroupIdx, hasAutoGroupIdx = common.GetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex)
+		savedAutoGroupRetry, hasAutoGroupRetry = common.GetContextKey(param.Ctx, constant.ContextKeyAutoGroupRetryIndex)
+		savedAutoGroup, hasAutoGroup = common.GetContextKey(param.Ctx, constant.ContextKeyAutoGroup)
+		savedRetry = param.GetRetry()
+		savedAffinityOffset, hasAffinityOffset = param.Ctx.Get(ginKeyChannelAffinityRetryOffset)
+	}
+
 	channel, group, err := selectRandomSatisfiedChannelWithFilters(param, constraints.Filters)
 	if channel != nil || err != nil {
 		return channel, group, err
 	}
-	if constraints.HasUserChannelWhitelist() && system_setting.GetUserChannelRoutingSettings().FallbackToDefault {
+	if canFallback {
+		if param != nil && param.Ctx != nil {
+			restoreContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, hasAutoGroupIdx, savedAutoGroupIdx)
+			restoreContextKey(param.Ctx, constant.ContextKeyAutoGroupRetryIndex, hasAutoGroupRetry, savedAutoGroupRetry)
+			restoreContextKey(param.Ctx, constant.ContextKeyAutoGroup, hasAutoGroup, savedAutoGroup)
+			param.SetRetry(savedRetry)
+			if hasAffinityOffset {
+				param.Ctx.Set(ginKeyChannelAffinityRetryOffset, savedAffinityOffset)
+			} else if param.Ctx.Keys != nil {
+				delete(param.Ctx.Keys, ginKeyChannelAffinityRetryOffset)
+			}
+		}
 		fallbackFilters := constraints.FiltersWithUserChannelFallback()
 		channel, group, err = selectRandomSatisfiedChannelWithFilters(param, fallbackFilters)
 		if channel != nil && err == nil && param.Ctx != nil {
@@ -361,10 +404,10 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			return nil, "", pinnedChannelUnavailable(pin, http.StatusForbidden, i18n.MsgDistributorChannelDisabled)
 		}
 		effectiveFilters := constraints.Filters
-	if c != nil && c.GetBool(ginKeyUserChannelFallback) {
-		effectiveFilters = constraints.FiltersWithUserChannelFallback()
-	}
-	if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, effectiveFilters); !ok {
+		if c != nil && c.GetBool(ginKeyUserChannelFallback) {
+			effectiveFilters = constraints.FiltersWithUserChannelFallback()
+		}
+		if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, effectiveFilters); !ok {
 			return nil, "", &ChannelSelectError{
 				StatusCode: http.StatusBadRequest, Code: types.ErrorCode(kind), MessageID: i18n.MsgDistributorNoAvailableChannel,
 				Params:     map[string]any{"Group": common.GetContextKeyString(c, constant.ContextKeyUsingGroup), "Model": modelName},

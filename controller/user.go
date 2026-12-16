@@ -1,8 +1,11 @@
 package controller
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/url"
@@ -345,7 +348,7 @@ func GetAllUsers(c *gin.Context) {
 		return
 	}
 
-	attachUserChannelRouteCounts(users)
+	attachUserAdminStats(users)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(users)
 
@@ -353,7 +356,7 @@ func GetAllUsers(c *gin.Context) {
 	return
 }
 
-func attachUserChannelRouteCounts(users []*model.User) {
+func attachUserAdminStats(users []*model.User) {
 	if len(users) == 0 {
 		return
 	}
@@ -364,9 +367,11 @@ func attachUserChannelRouteCounts(users []*model.User) {
 		}
 	}
 	counts := model.CacheGetUserChannelRouteCounts(ids)
+	recharged := model.BatchGetUsersNetRechargedQuota(ids)
 	for _, u := range users {
 		if u != nil {
 			u.ChannelRouteCount = counts[u.Id]
+			u.TotalRechargedQuota = recharged[u.Id]
 		}
 	}
 }
@@ -394,7 +399,7 @@ func SearchUsers(c *gin.Context) {
 		return
 	}
 
-	attachUserChannelRouteCounts(users)
+	attachUserAdminStats(users)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(users)
 	common.ApiSuccess(c, pageInfo)
@@ -422,6 +427,7 @@ func GetUser(c *gin.Context) {
 		return
 	}
 	user.AdminPermissions = authz.Capabilities(user.Id, user.Role)
+	attachUserAdminStats([]*model.User{user})
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -671,18 +677,27 @@ func GetUserModels(c *gin.Context) {
 }
 
 func UpdateUser(c *gin.Context) {
+	rawBody, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
 	var updatedUser model.User
-	err := common.DecodeJson(c.Request.Body, &updatedUser)
+	err = common.DecodeJson(bytes.NewReader(rawBody), &updatedUser)
 	if err != nil || updatedUser.Id == 0 {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
+	var rawFields map[string]json.RawMessage
+	_ = json.Unmarshal(rawBody, &rawFields)
+	_, hasPriceRatioField := rawFields["price_ratio"]
+
 	updatedUser.Username = strings.TrimSpace(updatedUser.Username)
 	if updatedUser.Username == "" {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
-	if math.IsNaN(updatedUser.PriceRatio) || math.IsInf(updatedUser.PriceRatio, 0) || updatedUser.PriceRatio < 0 {
+	if hasPriceRatioField && (math.IsNaN(updatedUser.PriceRatio) || math.IsInf(updatedUser.PriceRatio, 0) || updatedUser.PriceRatio < 0) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
@@ -694,6 +709,9 @@ func UpdateUser(c *gin.Context) {
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if !hasPriceRatioField {
+		updatedUser.PriceRatio = originUser.PriceRatio
 	}
 	if updatedUser.Role != common.RoleGuestUser && updatedUser.Role != originUser.Role {
 		common.ApiErrorT(c, "Invalid parameters")

@@ -125,3 +125,51 @@ export async function fetchUpstreamRatios(request: FetchUpstreamRatiosRequest) {
   )
   return res.data
 }
+
+export type GroupRateMultiplierEntry = {
+  user_id: number
+  username: string
+  display_name: string
+  email: string
+  group: string
+  status: number
+  remark: string
+  rate_multiplier: number
+}
+
+export type GroupRateMultiplierResponse = {
+  success: boolean
+  message?: string
+  data?: {
+    group: string
+    group_ratio: number
+    entries: GroupRateMultiplierEntry[]
+  }
+}
+
+export async function getGroupRateMultipliers(group: string) {
+  const res = await api.get<GroupRateMultiplierResponse>(
+    '/api/group/rate_multipliers',
+    { params: { group } }
+  )
+  return res.data
+}
+
+export async function setGroupRateMultipliers(
+  group: string,
+  entries: { user_id: number; rate_multiplier: number }[]
+) {
+  const res = await api.put<UpdateOptionResponse>(
+    '/api/group/rate_multipliers',
+    { group, entries }
+  )
+  return res.data
+}
+
+export async function clearGroupRateMultipliers(group: string) {
+  const res = await api.delete<UpdateOptionResponse>(
+    '/api/group/rate_multipliers',
+    { params: { group } }
+  )
+  return res.data
+}

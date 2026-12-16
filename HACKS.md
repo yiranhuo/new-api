@@ -112,3 +112,38 @@ second dollar scale.
 | `web/src/features/wallet/{api,types,hooks/use-billing-history}.ts`, `web/src/features/wallet/components/dialogs/billing-history-dialog.tsx` | `AdminUserCombobox`, `TopupSummary`. |
 | `web/src/features/usage-logs/{types,index}.tsx`, `web/src/features/usage-logs/components/{usage-logs-provider,common-logs-filter-bar,common-log-mobile-card,columns/common-logs-columns,dialogs/details-dialog}.tsx` | `user_price_ratio`, `billingHistoryUser`, `AdminUserCombobox`. |
 | `web/src/features/system-settings/{types,operations/index,operations/section-registry}.tsx` | `user-channel-routing`. |
+
+## Per-group user rate multipliers, admin balance history, channel switch polish, and review fixes (added in `v1.0.0-rc.54-bree.24`)
+
+1. **User×group price ratio overrides (`user_group_rate_multipliers`, ikun2api `UserGroupRateMultiplier` equivalent)**: new table `user_group_rate_multipliers (user_id, group_name, rate_multiplier decimal(20,9))` unique on `(user_id, group_name)`; `model/user_group_rate.go` keeps an in-process snapshot (`InitUserGroupRateCache`, lazy `ensureUserGroupRateCacheLoaded`, `ReplaceUserGroupRates` replaces the whole list for one group in a transaction, `DeleteUserGroupRateByUser` on user delete). Effective ratio precedence in billing: `user_group_rate_multipliers` (user × billing group) → legacy `users.price_ratio` → `GroupGroupRatio` → `GroupRatio`. Wired in `relay/helper/price.go` `HandleGroupRatio`, `service/quota.go` `PreWssConsumeQuota`, `service/task_billing.go` `RecalculateTaskQuotaByTokens`, `controller/pricing.go` `GetPricing` and `controller/group.go` `GetUserGroups`. Admin API: `GET/PUT/DELETE /api/group/rate_multipliers?group=` (`controller/user_group_rate.go`, AdminAuth); PUT body `{group, entries:[{user_id, rate_multiplier}]}` is a full replacement, DELETE clears the group. UI: Users icon button in `GroupPricingTable` actions opens `GroupRateMultipliersDialog` (ikun2api style: group info bar, add-user combobox + rate, batch factor, filter, paginated table, unsaved/revert/save).
+2. **Channel switch as sliding button (ikun2api account `schedulable` style)**: `channels-columns.tsx` `ChannelStatusCell` renders a plain `<button role="switch">` (h-5 w-9 pill, thumb translate-x-4) instead of the base-ui Switch; `channel-card.tsx` `showStatusBadge` restored to `isTagRow || (status !== ENABLED && status !== MANUAL_DISABLED)` so the card does not duplicate the badge. Auto-disabled badge/tooltip and `(enabledCount/keySize)` remain.
+3. **Unified admin balance history (`GET /api/user/balance_history`, billing:read)**: `model/balance_history.go` aggregates admin quota adjustment logs (`logs.type=1`, `other.op.action` add/subtract/override or legacy `logs.quota`), successful `top_ups`, and used `redemptions` (unscoped), de-duplicating online top-up / redemption mirror logs; filters `user_id | username | source | keyword` (source: `all`/`admin_adjust`/`admin_add`/`admin_subtract`/`admin_override`/`online_topup`/`redemption`/`other`); returns `{page,page_size,total,items,summary}` + `BatchGetUsersNetRechargedQuota` for `users.total_recharged_quota`. UI: `BalanceHistoryDialog` opened from the admin-only `Balance History` button in the Wallet page header (`wallet/index.tsx`), hook `useAdminBalanceHistory`.
+4. **Review fixes**: `controller/user.go` `UpdateUser` reads the raw body to detect a missing `price_ratio` (keeps `originUser.PriceRatio`), `GetSelfUserById` stops selecting `price_ratio`; `controller/user_channel_route.go` enforces `canManageTargetRole` on GET routes and on channel-side user changes, audit uses `recordManageAudit` with `channel_id`; `model/channel.go` deletes `user_channel_routes` when channels are deleted; `model/user.go` deletes routes and group rates on user delete/hard delete; `model/log_other.go` adds `user_price_ratio` to the admin-only log keys; `model/topup.go` casts PG `SUM(amount)::bigint`; `service/channel_select.go` snapshots/restores auto-group context keys before the fallback selection; `service/quota.go`/`task_billing.go` user ratio only overrides when a user×group row exists.
+   Frontend: `users-mutate-drawer.tsx` `price_ratio` now uses `DraftNumberInput` (typing 0.8 no longer becomes 8) and refreshes after a partial route-save failure; `use-billing-history.ts` lets admins search by plain username and drops the redundant username when a user is selected; `user-billing-history-dialog.tsx` resets tab/search on user change.
+
+### Added files
+| Path | Purpose |
+| --- | --- |
+| `model/user_group_rate.go` | `UserGroupRate` model, in-memory cache, `ReplaceUserGroupRates`, `ListUserGroupRateRows`. |
+| `model/user_group_rate_test.go` | Batch set/clear, per-group isolation, per-user delete tests. |
+| `controller/user_group_rate.go` | `GET/PUT/DELETE /api/group/rate_multipliers` admin handlers. |
+| `model/balance_history.go` | Unified admin balance history aggregation + `BatchGetUsersNetRechargedQuota`. |
+| `model/balance_history_test.go` | Aggregation / filter / summary tests. |
+| `controller/user_channel_route_test.go` | Role authorization and `price_ratio` preservation tests. |
+| `controller/user_channel_route.go` | `GET/PUT /api/user/:id/channels`, `GET/PUT /api/channel/:id/users`. |
+| `web/src/features/system-settings/models/group-rate-multipliers-dialog.tsx` | Per-group user rate multiplier dialog. |
+| `web/src/features/wallet/hooks/use-admin-balance-history.ts` | Admin balance history pagination/filter hook. |
+| `web/src/features/wallet/components/dialogs/balance-history-dialog.tsx` | Admin balance history dialog. |
+
+### Edited files
+| Path | Anchor to search on rebase |
+| --- | --- |
+| `model/main.go`, `model/user.go`, `model/channel.go`, `model/user_channel_route.go` | `&UserGroupRate{}`, `TotalRechargedQuota`, `DeleteUserGroupRateByUser`, `HasTable(&UserChannelRoute{})`. |
+| `relay/helper/price.go`, `service/quota.go`, `service/task_billing.go`, `controller/pricing.go`, `controller/group.go` | `CacheGetUserGroupRate`, `UserPriceRatio`. |
+| `router/api-router.go`, `middleware/access_token_routes.go` | `/rate_multipliers`, `/balance_history`. |
+| `controller/topup.go`, `controller/user.go`, `controller/user_channel_route.go` | `GetAdminBalanceHistory`, `hasPriceRatioField`, `canManageTargetRole`. |
+| `model/balance_history.go`, `model/balance_history_test.go` | `BalanceHistorySource`, `QueryAdminBalanceHistory`. |
+| `web/src/features/channels/components/{channels-columns,channel-card}.tsx` | `ChannelStatusCell` `<button role='switch'>`, `showStatusBadge`. |
+| `web/src/features/system-settings/{api.ts,models/group-ratio-visual-editor.tsx}` | `getGroupRateMultipliers`, `rateDialogGroup`. |
+| `web/src/features/users/components/users-mutate-drawer.tsx`, `web/src/features/users/components/dialogs/user-billing-history-dialog.tsx` | `DraftNumberInput`, `setActiveTab('orders')`. |
+| `web/src/features/wallet/{api.ts,types.ts,index.tsx,hooks/use-billing-history.ts,hooks/index.ts}` | `getAdminBalanceHistory`, `BalanceHistoryDialog`. |

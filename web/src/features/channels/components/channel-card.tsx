@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadgeTypeContext } from '@/components/status-badge'
 
+import { CHANNEL_STATUS } from '../constants'
 import { isTagAggregateRow, parseGroupsList } from '../lib'
 import type { Channel } from '../types'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
@@ -76,7 +77,13 @@ function ChannelCardComponent({
 
   const labelClass = 'text-muted-foreground text-[11px] font-medium select-none'
 
-  const showStatusBadge = true
+  // In card view the enable/disable state is already conveyed by the inline
+  // power toggle, so the plain "Enabled"/"Disabled" badge is redundant. Keep
+  // only the informative states (e.g. auto-disabled, unknown) and tag rows.
+  const showStatusBadge =
+    isTagRow ||
+    (row.original.status !== CHANNEL_STATUS.ENABLED &&
+      row.original.status !== CHANNEL_STATUS.MANUAL_DISABLED)
 
   return (
     <ChannelRowActionsLayoutContext.Provider value='card'>

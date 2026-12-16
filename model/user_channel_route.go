@@ -267,7 +267,7 @@ func ReplaceChannelUserRoutes(channelId int, userIDs []int) error {
 
 // DeleteUserChannelRoutesByUser removes all routes referencing userId.
 func DeleteUserChannelRoutesByUser(userId int) error {
-	if userId <= 0 || DB == nil {
+	if userId <= 0 || DB == nil || !DB.Migrator().HasTable(&UserChannelRoute{}) {
 		return nil
 	}
 	if err := DB.Where("user_id = ?", userId).Delete(&UserChannelRoute{}).Error; err != nil {
@@ -279,7 +279,7 @@ func DeleteUserChannelRoutesByUser(userId int) error {
 
 // DeleteUserChannelRoutesByChannel removes all routes referencing channelId.
 func DeleteUserChannelRoutesByChannel(channelId int) error {
-	if channelId <= 0 || DB == nil {
+	if channelId <= 0 || DB == nil || !DB.Migrator().HasTable(&UserChannelRoute{}) {
 		return nil
 	}
 	if err := DB.Where("channel_id = ?", channelId).Delete(&UserChannelRoute{}).Error; err != nil {

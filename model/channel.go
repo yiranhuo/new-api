@@ -547,6 +547,7 @@ func BatchDeleteChannels(ids []int) (int64, error) {
 	if tx.Error != nil {
 		return 0, tx.Error
 	}
+	hasUserRouteTable := tx.Migrator().HasTable(&UserChannelRoute{})
 	var deletedCount int64
 	for _, chunk := range lo.Chunk(ids, 200) {
 		result := tx.Where("id in (?)", chunk).Delete(&Channel{})
@@ -559,9 +560,18 @@ func BatchDeleteChannels(ids []int) (int64, error) {
 			tx.Rollback()
 			return 0, err
 		}
+		if hasUserRouteTable {
+			if err := tx.Where("channel_id in (?)", chunk).Delete(&UserChannelRoute{}).Error; err != nil {
+				tx.Rollback()
+				return 0, err
+			}
+		}
 	}
 	if err := tx.Commit().Error; err != nil {
 		return 0, err
+	}
+	if hasUserRouteTable {
+		_ = InitUserChannelRouteCache()
 	}
 	BumpSyncTopic(SyncTopicChannels)
 	return deletedCount, nil
@@ -1094,6 +1104,10 @@ func DeleteChannelByStatus(status int64) (int64, error) {
 func DeleteDisabledChannel() (int64, error) {
 	result := DB.Where("status = ? or status = ?", common.ChannelStatusAutoDisabled, common.ChannelStatusManuallyDisabled).Delete(&Channel{})
 	if result.Error == nil {
+		if DB.Migrator().HasTable(&UserChannelRoute{}) {
+			_ = DB.Where("channel_id NOT IN (?)", DB.Model(&Channel{}).Select("id")).Delete(&UserChannelRoute{}).Error
+			_ = InitUserChannelRouteCache()
+		}
 		BumpSyncTopic(SyncTopicChannels)
 	}
 	return result.RowsAffected, result.Error

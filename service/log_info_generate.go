@@ -115,7 +115,7 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	other.SetPublic("model_price", modelPrice)
 	other.SetPublic("user_group_ratio", userGroupRatio)
 	if relayInfo != nil && relayInfo.PriceData.GroupRatioInfo.UserPriceRatio > 0 {
-		other.SetPublic("user_price_ratio", relayInfo.PriceData.GroupRatioInfo.UserPriceRatio)
+		other.SetAdmin("user_price_ratio", relayInfo.PriceData.GroupRatioInfo.UserPriceRatio)
 	}
 	other.SetPublic("frt", float64(relayInfo.FirstResponseTime.UnixMilli()-relayInfo.StartTime.UnixMilli()))
 	if relayInfo.ReasoningEffort != "" {
@@ -346,7 +346,7 @@ func GenerateMjOtherInfo(relayInfo *relaycommon.RelayInfo, priceData hosttypes.P
 		other.SetPublic("user_group_ratio", priceData.GroupRatioInfo.GroupSpecialRatio)
 	}
 	if priceData.GroupRatioInfo.UserPriceRatio > 0 {
-		other.SetPublic("user_price_ratio", priceData.GroupRatioInfo.UserPriceRatio)
+		other.SetAdmin("user_price_ratio", priceData.GroupRatioInfo.UserPriceRatio)
 	}
 	appendRequestPath(nil, relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)

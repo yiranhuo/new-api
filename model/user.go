@@ -114,6 +114,7 @@ type User struct {
 	AuthVersion          int64                      `json:"-" gorm:"type:bigint;not null;default:1;column:auth_version"`
 	AdminPermissions     map[string]map[string]bool `json:"admin_permissions,omitempty" gorm:"-:all"`
 	ChannelRouteCount    int                        `json:"channel_route_count,omitempty" gorm:"-:all"`
+	TotalRechargedQuota  int64                      `json:"total_recharged_quota,omitempty" gorm:"-:all"`
 }
 
 func (user *User) ToBaseUser() *UserBase {
@@ -533,7 +534,7 @@ func GetSelfUserById(id int) (*User, error) {
 	err := DB.Model(&User{}).Select([]string{
 		"id", "username", "display_name", "role", "status", "email",
 		"github_id", "discord_id", "oidc_id", "wechat_id", "telegram_id",
-		"group", "price_ratio", "quota", "used_quota", "request_count", "aff_code", "aff_count",
+		"group", "quota", "used_quota", "request_count", "aff_code", "aff_count",
 		"aff_quota", "aff_history", "inviter_id", "linux_do_id", "setting",
 		"stripe_customer", "auth_version",
 		"CASE WHEN password <> '' THEN 1 ELSE 0 END AS has_password",
@@ -991,6 +992,9 @@ func (user *User) delete(identity *AuthSessionIdentity) (int64, error) {
 	if err := publishCommittedUserAuthVersion(user.Id, nextAuthVersion); err != nil {
 		return revokedAccessTokens, err
 	}
+	_ = DeleteUserChannelRoutesByUser(user.Id)
+	_ = DeleteUserGroupRateByUser(user.Id)
+	InvalidateUserPriceRatioCache(user.Id)
 	if _, err := RevokeAllUserSessions(user.Id, "user_deleted"); err != nil {
 		return revokedAccessTokens, err
 	}
@@ -1028,6 +1032,7 @@ func (user *User) HardDelete() (int64, error) {
 		return 0, err
 	}
 	_ = DeleteUserChannelRoutesByUser(user.Id)
+	_ = DeleteUserGroupRateByUser(user.Id)
 	InvalidateUserPriceRatioCache(user.Id)
 	if err := publishCommittedUserAuthVersion(user.Id, deletedAuthVersion); err != nil {
 		common.SysError(common.LogText("failed to publish auth tombstone after hard deleting user %d: %v", user.Id, err))

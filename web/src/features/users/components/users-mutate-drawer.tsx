@@ -66,6 +66,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
+import { DraftNumberInput } from '@/features/system-settings/models/draft-number-input'
 import { getChannels } from '@/features/channels/api'
 import { CHANNEL_STATUS } from '@/features/channels/constants'
 import type { Channel } from '@/features/channels/types'
@@ -367,6 +368,9 @@ export function UsersMutateDrawer({
               routeRes,
               t('Failed to update user channel routing')
             )
+            // The user record itself was already saved; refresh so the table
+            // reflects the updated fields and the drawer can be retried.
+            triggerRefresh()
             return
           }
         }
@@ -589,25 +593,16 @@ export function UsersMutateDrawer({
                       <FormItem>
                         <FormLabel>{t('User Price Ratio')}</FormLabel>
                         <FormControl>
-                          <Input
-                            type='number'
+                          <DraftNumberInput
                             min={0}
                             step='any'
                             value={
                               field.value && field.value > 0
-                                ? String(field.value)
+                                ? field.value
                                 : ''
                             }
-                            onChange={(e) => {
-                              const raw = e.target.value.trim()
-                              if (raw === '') {
-                                field.onChange(0)
-                                return
-                              }
-                              const parsed = Number(raw)
-                              if (Number.isFinite(parsed) && parsed >= 0) {
-                                field.onChange(parsed)
-                              }
+                            onValueChange={(next) => {
+                              field.onChange(next >= 0 ? next : 0)
                             }}
                             onBlur={field.onBlur}
                             placeholder={t('Follow group default (0)')}

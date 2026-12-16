@@ -491,9 +491,13 @@ func QueryAllTopUps(filter TopUpQueryFilter, pageInfo *common.PageInfo) (topups 
 		TotalMoney   float64 `gorm:"column:total_money"`
 		SuccessCount int64   `gorm:"column:success_count"`
 	}
+	aggSelect := "COALESCE(SUM(amount), 0) AS total_amount, COALESCE(SUM(money), 0) AS total_money, COUNT(*) AS success_count"
+	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
+		aggSelect = "COALESCE(SUM(amount), 0)::bigint AS total_amount, COALESCE(SUM(money), 0) AS total_money, COUNT(*) AS success_count"
+	}
 	if err = query.Session(&gorm.Session{}).
 		Where("status = ?", common.TopUpStatusSuccess).
-		Select("COALESCE(SUM(amount), 0) AS total_amount, COALESCE(SUM(money), 0) AS total_money, COUNT(*) AS success_count").
+		Select(aggSelect).
 		Scan(&agg).Error; err != nil {
 		tx.Rollback()
 		common.SysError(common.LogText("failed to summarize topups: %s", err.Error()))

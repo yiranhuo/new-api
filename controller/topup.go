@@ -611,6 +611,38 @@ func GetAllTopUps(c *gin.Context) {
 	})
 }
 
+// GetAdminBalanceHistory 管理员获取全平台/单用户的统一充值与调额历史（自动汇总后台加减额日志、在线支付订单与兑换码）
+func GetAdminBalanceHistory(c *gin.Context) {
+	pageInfo := common.GetPageQuery(c)
+	filter := model.BalanceHistoryQueryFilter{
+		Username: strings.TrimSpace(c.Query("username")),
+		Source:   strings.TrimSpace(c.Query("source")),
+		Keyword:  strings.TrimSpace(c.Query("keyword")),
+	}
+	if userIdStr := strings.TrimSpace(c.Query("user_id")); userIdStr != "" {
+		userId, err := strconv.Atoi(userIdStr)
+		if err != nil || userId <= 0 {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
+		filter.UserId = userId
+	}
+
+	items, total, summary, err := model.QueryAdminBalanceHistory(filter, pageInfo)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+
+	common.ApiSuccess(c, gin.H{
+		"page":      pageInfo.Page,
+		"page_size": pageInfo.PageSize,
+		"total":     int(total),
+		"items":     items,
+		"summary":   summary,
+	})
+}
+
 type AdminCompleteTopupRequest struct {
 	TradeNo string `json:"trade_no"`
 }

@@ -42,7 +42,6 @@ import { TableId } from '@/components/table-id'
 import { TruncatedText } from '@/components/truncated-text'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Switch } from '@/components/ui/switch'
 import {
   Tooltip,
   TooltipContent,
@@ -331,15 +330,25 @@ function ChannelStatusCell({ channel }: { channel: Channel }) {
       className='flex items-center gap-2'
       onClick={(e) => e.stopPropagation()}
     >
-      <Switch
-        size='sm'
-        checked={isEnabled}
+      <button
+        type='button'
+        role='switch'
+        aria-checked={isEnabled}
+        aria-label={isEnabled ? t('Disable') : t('Enable')}
         disabled={isToggling}
-        onCheckedChange={() => {
+        onClick={() => {
           void handleToggle()
         }}
-        aria-label={isEnabled ? t('Disable') : t('Enable')}
-      />
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent align-middle transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 ${
+          isEnabled ? 'bg-primary' : 'bg-input dark:bg-input/80'
+        }`}
+      >
+        <span
+          className={`pointer-events-none inline-block size-4 rounded-full bg-white shadow-sm transition-transform ${
+            isEnabled ? 'translate-x-4' : 'translate-x-0.5'
+          }`}
+        />
+      </button>
       {statusIndicator}
       {(assignedUserCount > 0 || isExclusive) && (
         <TooltipProvider delay={100}>

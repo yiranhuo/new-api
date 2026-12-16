@@ -32,6 +32,7 @@ import type {
   AffiliateCodeResponse,
   AffiliateTransferResponse,
   BillingHistoryResponse,
+  BalanceHistoryResponse,
   CompleteOrderRequest,
   CreemPaymentRequest,
   CreemPaymentResponse,
@@ -250,5 +251,38 @@ export async function completeOrder(
   request: CompleteOrderRequest
 ): Promise<ApiResponse> {
   const res = await api.post('/api/user/topup/complete', request)
+  return res.data
+}
+
+/**
+ * Unified balance history for admins (admin quota adjustments + online
+ * top-ups + redemption codes).
+ */
+export async function getAdminBalanceHistory(
+  page: number,
+  pageSize: number,
+  options?: {
+    userId?: number | null
+    username?: string
+    source?: string
+    keyword?: string
+  }
+): Promise<ApiResponse<BalanceHistoryResponse>> {
+  const params = new URLSearchParams({
+    p: page.toString(),
+    page_size: pageSize.toString(),
+  })
+  if (options?.keyword?.trim()) {
+    params.append('keyword', options.keyword.trim())
+  }
+  if (options?.source?.trim()) {
+    params.append('source', options.source.trim())
+  }
+  if (options?.userId && options.userId > 0) {
+    params.append('user_id', String(options.userId))
+  } else if (options?.username?.trim()) {
+    params.append('username', options.username.trim())
+  }
+  const res = await api.get(`/api/user/balance_history?${params.toString()}`)
   return res.data
 }

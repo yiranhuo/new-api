@@ -123,7 +123,9 @@ func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usag
 		actualGroupRatio = userGroupRatio
 	}
 	if relayInfo.UserId > 0 && !relayInfo.IsChannelTest {
-		if userPriceRatio, err := model.CacheGetUserPriceRatio(relayInfo.UserId); err == nil &&
+		if groupOverride := model.CacheGetUserGroupRate(relayInfo.UserId, relayInfo.UsingGroup); groupOverride > 0 {
+			actualGroupRatio = groupOverride
+		} else if userPriceRatio, err := model.CacheGetUserPriceRatio(relayInfo.UserId); err == nil &&
 			userPriceRatio > 0 && !math.IsNaN(userPriceRatio) && !math.IsInf(userPriceRatio, 0) {
 			actualGroupRatio = userPriceRatio
 		}

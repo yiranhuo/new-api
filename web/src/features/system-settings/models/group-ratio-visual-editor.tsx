@@ -24,6 +24,7 @@ import {
   Info,
   Plus,
   Trash2,
+  Users,
 } from 'lucide-react'
 import { Reorder } from 'motion/react'
 import {
@@ -37,6 +38,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { AutoGroupOrderItem } from '@/components/auto-group-order-item'
+import { GroupRateMultipliersDialog } from './group-rate-multipliers-dialog'
 import { StaticDataTable } from '@/components/data-table/static/static-data-table'
 import { StaticRowActions } from '@/components/data-table/static/static-row-actions'
 import { Dialog } from '@/components/dialog'
@@ -488,6 +490,10 @@ function GroupPricingTable({
 }: GroupPricingTableProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
+  const [rateDialogGroup, setRateDialogGroup] = useState<{
+    name: string
+    ratio: number
+  } | null>(null)
   const [rows, setRows] = useState<GroupPricingRow[]>(() =>
     buildGroupPricingRows(groupRatio, userUsableGroups, topupGroupRatio)
   )
@@ -749,6 +755,21 @@ function GroupPricingTable({
                     <Button
                       variant='ghost'
                       size='sm'
+                      onClick={() =>
+                        setRateDialogGroup({
+                          name: row.name.trim(),
+                          ratio: Number(row.ratio) || 1,
+                        })
+                      }
+                      disabled={!row.name.trim()}
+                      aria-label={t('User Rate Multipliers')}
+                      title={t('User Rate Multipliers')}
+                    >
+                      <Users className='h-4 w-4' />
+                    </Button>
+                    <Button
+                      variant='ghost'
+                      size='sm'
                       onClick={() => onShowDetail(row.name.trim())}
                       disabled={!row.name.trim()}
                       aria-label={t('Details')}
@@ -778,6 +799,14 @@ function GroupPricingTable({
           )}
         </div>
       </CardContent>
+      <GroupRateMultipliersDialog
+        open={rateDialogGroup !== null}
+        onOpenChange={(open) => {
+          if (!open) setRateDialogGroup(null)
+        }}
+        group={rateDialogGroup?.name ?? ''}
+        groupRatio={rateDialogGroup?.ratio ?? 1}
+      />
     </Card>
   )
 }

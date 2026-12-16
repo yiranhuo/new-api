@@ -299,3 +299,57 @@ export interface BillingHistoryResponse {
 export interface CompleteOrderRequest {
   trade_no: string
 }
+
+/**
+ * Unified balance history (admin only): admin quota adjustments, online
+ * top-up orders and redemption codes aggregated by the backend.
+ */
+export type BalanceHistorySource =
+  | 'admin_add'
+  | 'admin_subtract'
+  | 'admin_override'
+  | 'online_topup'
+  | 'redemption'
+  | 'other'
+
+export interface BalanceHistoryEntry {
+  id: string
+  source: BalanceHistorySource | string
+  user_id: number
+  username: string
+  quota_delta: number
+  balance_before?: number
+  balance_after?: number
+  money?: number
+  trade_no?: string
+  payment_method?: string
+  operator_username?: string
+  content?: string
+  created_at: number
+}
+
+export interface BalanceHistorySummary {
+  total_added_quota: number
+  total_subtracted_quota: number
+  net_recharged_quota: number
+  admin_add_quota: number
+  admin_add_count: number
+  admin_subtract_quota: number
+  admin_subtract_count: number
+  admin_override_delta: number
+  admin_override_count: number
+  online_topup_quota: number
+  online_topup_count: number
+  online_topup_money: number
+  redemption_quota: number
+  redemption_count: number
+  record_count: number
+}
+
+export interface BalanceHistoryResponse {
+  page: number
+  page_size: number
+  total: number
+  items: BalanceHistoryEntry[]
+  summary: BalanceHistorySummary
+}

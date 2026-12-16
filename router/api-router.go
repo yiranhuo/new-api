@@ -155,6 +155,7 @@ func SetApiRouter(router *gin.Engine) {
 			{
 				adminRoute.GET("/", controller.GetAllUsers)
 				adminRoute.GET("/topup", controller.GetAllTopUps)
+				adminRoute.GET("/balance_history", controller.GetAdminBalanceHistory)
 				adminRoute.POST("/topup/complete", controller.AdminCompleteTopUp)
 				adminRoute.GET("/search", controller.SearchUsers)
 				adminRoute.GET("/:id/oauth/bindings", controller.GetUserOAuthBindingsByAdmin)
@@ -389,6 +390,9 @@ func SetApiRouter(router *gin.Engine) {
 		groupRoute.Use(middleware.AdminAuth())
 		{
 			groupRoute.GET("/", controller.GetGroups)
+			groupRoute.GET("/rate_multipliers", controller.GetUserGroupRates)
+			groupRoute.PUT("/rate_multipliers", controller.PutUserGroupRates)
+			groupRoute.DELETE("/rate_multipliers", controller.DeleteUserGroupRates)
 		}
 
 		prefillGroupRoute := apiRouter.Group("/prefill_group")

@@ -25,14 +25,15 @@ var legacySensitiveLogOtherKeys = []string{
 	"reject_reason",
 }
 
-// upstreamCostLogOtherKeys is the settle-time purchase-price snapshot written by
-// channels that carry an upstream price multiplier. It lives in the public map
-// of logs settled before the field moved into admin_info, so the user
-// projection still drops them by name and SetPublic refuses to recreate them.
+// upstreamCostLogOtherKeys is the settle-time purchase-price and admin-only
+// billing metadata snapshot. Some legacy logs stored these at top level before
+// they moved into admin_info, so the user projection drops them by name and
+// SetPublic refuses to recreate them.
 var upstreamCostLogOtherKeys = []string{
 	"upstream_cost_quota",
 	"upstream_price_ratio",
 	"upstream_cost_quota_per_unit",
+	"user_price_ratio",
 }
 
 type logOtherVisibility int

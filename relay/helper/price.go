@@ -61,8 +61,15 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) hostty
 	}
 	groupRatioInfo.BaseGroupRatio = groupRatioInfo.GroupRatio
 
-	// User-level price ratio override (0 = unset, skip for channel tests).
+	// User×group price ratio override (ikun2api-compatible). Takes priority over
+	// the legacy global user price ratio, because it is scoped to the group the
+	// request is actually billed under.
 	if relayInfo != nil && relayInfo.UserId > 0 && !relayInfo.IsChannelTest {
+		if groupOverride := model.CacheGetUserGroupRate(relayInfo.UserId, relayInfo.UsingGroup); groupOverride > 0 {
+			groupRatioInfo.UserPriceRatio = groupOverride
+			groupRatioInfo.GroupRatio = groupOverride
+			return groupRatioInfo
+		}
 		if userPriceRatio, err := model.CacheGetUserPriceRatio(relayInfo.UserId); err == nil &&
 			userPriceRatio > 0 && !math.IsNaN(userPriceRatio) && !math.IsInf(userPriceRatio, 0) {
 			groupRatioInfo.UserPriceRatio = userPriceRatio
