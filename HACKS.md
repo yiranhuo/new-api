@@ -105,7 +105,7 @@ second dollar scale.
 | `model/user.go`, `model/channel.go`, `model/main.go` | `PriceRatio`, `ChannelRouteCount`, `AssignedUserCount`, `&UserChannelRoute{}`. |
 | `types/price_data.go`, `relay/helper/price.go`, `service/quota.go`, `service/task_billing.go`, `service/text_quota.go`, `service/log_info_generate.go` | `UserPriceRatio`, `LogGroupRatio`, `user_channel_fallback`. |
 | `relaykit/dto/channel_settings.go`, `dto/channel_constraints.go`, `model/channel_constraint.go`, `service/channel_select.go`, `middleware/distributor.go` | `ExclusiveUsersOnly`, `FilterUserChannelRoute`, `ApplyUserChannelRouteConstraint`. |
-| `model/topup.go`, `controller/topup.go`, `controller/user.go`, `controller/channel.go` | `QueryAllTopUps`, `attachUserChannelRouteCounts`, `attachChannelAssignedUserCounts`. |
+| `model/topup.go`, `controller/topup.go`, `controller/user.go`, `controller/channel.go`, `controller/channel_authz.go` | `QueryAllTopUps`, `attachUserChannelRouteCounts`, `attachChannelAssignedUserCounts`, `assigned_user_count`. |
 | `router/api-router.go`, `router/channel-router.go`, `middleware/access_token_routes.go` | `/:id/channels`, `/:id/users`. |
 | `web/src/features/channels/components/{channels-table,channels-columns,channel-card,data-table-row-actions}.tsx` | `ChannelStatusCell`, `ChannelUsersDialog`, `groupFilterOptions`. |
 | `web/src/features/users/{api,types,lib/user-form}.ts`, `web/src/features/users/components/{users-mutate-drawer,users-columns,data-table-row-actions}.tsx` | `price_ratio`, `Assigned Channels`, `UserBillingHistoryDialog`. |
