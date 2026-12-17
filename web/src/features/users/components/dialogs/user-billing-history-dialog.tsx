@@ -37,13 +37,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getAllLogs } from '@/features/usage-logs/api'
 import type { UsageLog } from '@/features/usage-logs/data/schema'
 import { useBillingHistory } from '@/features/wallet/hooks/use-billing-history'
+import { getAdminBalanceHistory, isApiSuccess } from '@/features/wallet/api'
 import {
   formatTimestamp,
   getPaymentMethodName,
   getStatusConfig,
 } from '@/features/wallet/lib/billing'
+import type { BalanceHistorySummary } from '@/features/wallet/types'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
-import { formatCurrencyFromUSD } from '@/lib/currency'
+import { formatCurrencyFromUSD, formatQuotaWithCurrency } from '@/lib/currency'
 import {
   formatNumber,
   formatQuota,
@@ -76,6 +78,8 @@ export function UserBillingHistoryDialog({
   const [activeTab, setActiveTab] = useState<'orders' | 'logs'>('orders')
   const [confirmTradeNo, setConfirmTradeNo] = useState<string | null>(null)
   const [profile, setProfile] = useState<UserBillingHistoryTarget | null>(user)
+  const [rechargeSummary, setRechargeSummary] =
+    useState<BalanceHistorySummary | null>(null)
   const { copyToClipboard, copiedText } = useCopyToClipboard({ notify: false })
 
   // Online top-up orders (top_ups table)
@@ -97,6 +101,29 @@ export function UserBillingHistoryDialog({
     fixedUserId: user?.id ?? null,
     enabled: open && Boolean(user?.id),
   })
+
+  // Unified historical recharge summary (admin quota adjustments + online
+  // top-ups + redemption codes) so the header reflects real credited quota
+  // instead of only successful online orders.
+  useEffect(() => {
+    if (!open || !user?.id || !isAdmin) {
+      setRechargeSummary(null)
+      return
+    }
+    let cancelled = false
+    getAdminBalanceHistory(1, 1, { userId: user.id })
+      .then((res) => {
+        if (!cancelled && isApiSuccess(res) && res.data?.summary) {
+          setRechargeSummary(res.data.summary)
+        }
+      })
+      .catch(() => {
+        /* ignore summary aggregation failure */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, isAdmin, user?.id])
 
   // Top-up & balance adjustment logs (logs table, type = 1)
   const [logItems, setLogItems] = useState<UsageLog[]>([])
@@ -130,7 +157,7 @@ export function UserBillingHistoryDialog({
     return () => {
       cancelled = true
     }
-  }, [open, user])
+  }, [handleSearch, open, user])
 
   const fetchTopupLogs = useCallback(async () => {
     if (!open || activeTab !== 'logs' || !user?.username) return
@@ -236,15 +263,68 @@ export function UserBillingHistoryDialog({
                     {summary?.success_count ?? 0}
                   </strong>
                 </span>
-                <span className='text-muted-foreground'>
+                <span className='text-muted-foreground text-right'>
                   {t('Total Recharged')}:{' '}
                   <strong className='font-semibold text-emerald-600 dark:text-emerald-400'>
-                    {formatCurrencyFromUSD(summary?.total_amount ?? 0, {
-                      digitsLarge: 2,
-                      digitsSmall: 2,
-                      abbreviate: false,
-                    })}
+                    {rechargeSummary
+                      ? formatQuotaWithCurrency(
+                          rechargeSummary.total_added_quota,
+                          {
+                            digitsLarge: 2,
+                            digitsSmall: 2,
+                            abbreviate: false,
+                          }
+                        )
+                      : formatCurrencyFromUSD(summary?.total_amount ?? 0, {
+                          digitsLarge: 2,
+                          digitsSmall: 2,
+                          abbreviate: false,
+                        })}
                   </strong>
+                  {rechargeSummary &&
+                    rechargeSummary.total_added_quota > 0 && (
+                      <span className='ml-2 inline-flex flex-wrap gap-x-2'>
+                        {rechargeSummary.admin_add_quota > 0 && (
+                          <span>
+                            {t('Admin Add')}:{' '}
+                            {formatQuotaWithCurrency(
+                              rechargeSummary.admin_add_quota,
+                              {
+                                digitsLarge: 2,
+                                digitsSmall: 2,
+                                abbreviate: false,
+                              }
+                            )}
+                          </span>
+                        )}
+                        {rechargeSummary.online_topup_quota > 0 && (
+                          <span>
+                            {t('Online Top-up')}:{' '}
+                            {formatQuotaWithCurrency(
+                              rechargeSummary.online_topup_quota,
+                              {
+                                digitsLarge: 2,
+                                digitsSmall: 2,
+                                abbreviate: false,
+                              }
+                            )}
+                          </span>
+                        )}
+                        {rechargeSummary.redemption_quota > 0 && (
+                          <span>
+                            {t('Redemption')}:{' '}
+                            {formatQuotaWithCurrency(
+                              rechargeSummary.redemption_quota,
+                              {
+                                digitsLarge: 2,
+                                digitsSmall: 2,
+                                abbreviate: false,
+                              }
+                            )}
+                          </span>
+                        )}
+                      </span>
+                    )}
                   {summary && summary.total_money > 0 && (
                     <span className='ml-2'>
                       ({t('Payment')}: {formatNumber(summary.total_money)})

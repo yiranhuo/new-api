@@ -91,13 +91,12 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
     const requestId = ++requestIdRef.current
     setLoading(true)
     try {
-      const response =
-        isAdmin || fixedUserId != null
-          ? await getAllBillingHistory(page, pageSize, debouncedKeyword, {
-              userId: effectiveUserId,
-              username: effectiveUsername,
-            })
-          : await getUserBillingHistory(page, pageSize, debouncedKeyword)
+      const response = isAdmin
+        ? await getAllBillingHistory(page, pageSize, debouncedKeyword, {
+            userId: effectiveUserId,
+            username: effectiveUsername,
+          })
+        : await getUserBillingHistory(page, pageSize, debouncedKeyword)
 
       if (requestId !== requestIdRef.current) return
 
@@ -127,7 +126,6 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
     effectiveUserId,
     effectiveUsername,
     enabled,
-    fixedUserId,
     isAdmin,
     page,
     pageSize,
@@ -213,8 +211,9 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
       !selectedUserId &&
       userFilterText.trim() !== '' &&
       userFilterText !== debouncedUserText
-    )
+    ) {
       return
+    }
 
     fetchBillingHistory()
   }, [
