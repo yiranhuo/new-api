@@ -36,6 +36,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getAllLogs } from '@/features/usage-logs/api'
 import type { UsageLog } from '@/features/usage-logs/data/schema'
+import { describeQuotaLogEntry } from '@/features/usage-logs/lib/quota-log-entry'
 import { useBillingHistory } from '@/features/wallet/hooks/use-billing-history'
 import { getAdminBalanceHistory, isApiSuccess } from '@/features/wallet/api'
 import {
@@ -514,33 +515,44 @@ export function UserBillingHistoryDialog({
                     </div>
                   )}
                   {!logLoading &&
-                    logItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className='flex items-start justify-between gap-3 rounded-lg border p-3'
-                      >
-                        <div className='min-w-0 flex-1 space-y-1'>
-                          <div className='text-sm break-words'>
-                            {item.content || t('Top-up')}
+                    logItems.map((item) => {
+                      const row = describeQuotaLogEntry(item, t)
+                      return (
+                        <div
+                          key={item.id}
+                          className='flex items-start justify-between gap-3 rounded-lg border p-3'
+                        >
+                          <div className='min-w-0 flex-1 space-y-1'>
+                            <div className='text-sm break-words'>
+                              {row.title}
+                            </div>
+                            {row.detail && (
+                              <div className='text-muted-foreground text-xs break-words'>
+                                {row.detail}
+                              </div>
+                            )}
+                            <div className='text-muted-foreground text-xs'>
+                              {formatTimestampToDate(item.created_at)}
+                              {row.operator
+                                ? ` · ${t('Operator')}: ${row.operator}`
+                                : ''}
+                            </div>
                           </div>
-                          <div className='text-muted-foreground text-xs'>
-                            {formatTimestampToDate(item.created_at)}
-                          </div>
+                          {row.delta !== 0 && (
+                            <div
+                              className={`shrink-0 text-sm font-semibold tabular-nums ${
+                                row.delta > 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}
+                            >
+                              {row.delta > 0 ? '+' : '-'}
+                              {formatQuota(Math.abs(row.delta))}
+                            </div>
+                          )}
                         </div>
-                        {item.quota !== 0 && (
-                          <div
-                            className={`shrink-0 text-sm font-semibold tabular-nums ${
-                              item.quota > 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-red-600 dark:text-red-400'
-                            }`}
-                          >
-                            {item.quota > 0 ? '+' : ''}
-                            {formatQuota(item.quota)}
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      )
+                    })}
                 </div>
 
                 {!logLoading && logTotal > 10 && (
