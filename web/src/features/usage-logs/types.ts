@@ -243,6 +243,8 @@ export interface LogOtherData {
     upstream_price_ratio?: number
     /** Quota-per-unit used to interpret upstream_cost_quota (defaults to 500000). */
     upstream_cost_quota_per_unit?: number
+    /** Effective per-user price ratio snapshot (user-level or user × group override). */
+    user_price_ratio?: number
   }
   root_info?: {
     task_plugin?: TaskPluginRuntimeInfo

@@ -206,6 +206,25 @@ test.each([
   expect(preview.textContent).toBe(expected)
 })
 
+test('shows the admin-only user price ratio snapshot from admin_info', () => {
+  const preview = renderPreview({
+    model_price: 0,
+    group_ratio: 1.7,
+    user_group_ratio: 1.7,
+    admin_info: { user_price_ratio: 1.6 },
+  })
+  expect(preview.textContent).toBe('User Price Ratio 1.6x')
+})
+
+test('keeps the legacy top-level user price ratio working', () => {
+  const preview = renderPreview({
+    model_price: 0,
+    group_ratio: 1.7,
+    user_price_ratio: 1.6,
+  })
+  expect(preview.textContent).toBe('User Price Ratio 1.6x')
+})
+
 test.each([
   {
     tier: 'standard',

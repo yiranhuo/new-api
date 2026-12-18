@@ -32,7 +32,12 @@ import dayjs from '@/lib/dayjs'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 
 import type { UsageLog } from '../data/schema'
-import { formatModelName, logTokenName, parseLogOther } from '../lib/format'
+import {
+  formatModelName,
+  getUserPriceRatio,
+  logTokenName,
+  parseLogOther,
+} from '../lib/format'
 import {
   getLogTypeConfig,
   isDisplayableLogType,
@@ -72,12 +77,17 @@ export function CommonLogMobileCard<TData>(props: {
   const model = formatModelName(log)
   const config = getLogTypeConfig(log.type)
   const group = log.group || other?.group || ''
-  const groupRatio =
-    other?.user_price_ratio != null && other.user_price_ratio > 0
-      ? other.user_price_ratio
-      : other?.user_group_ratio != null && other.user_group_ratio !== -1
-        ? other.user_group_ratio
-        : other?.group_ratio
+  const mobileUserPriceRatio = getUserPriceRatio(other)
+  let groupRatio = other?.group_ratio
+  if (
+    other?.user_group_ratio != null &&
+    other.user_group_ratio !== -1
+  ) {
+    groupRatio = other.user_group_ratio
+  }
+  if (mobileUserPriceRatio != null) {
+    groupRatio = mobileUserPriceRatio
+  }
   const fields: Record<FieldName, LogField> = {
     model: {
       label: t('Model'),

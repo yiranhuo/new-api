@@ -74,6 +74,7 @@ import {
   getTieredBillingSummary,
   hasAnyCacheTokens,
   parseLogOther,
+  getUserPriceRatio,
   isViolationFeeLog,
   logTokenName,
   renderAuditContent,
@@ -107,12 +108,8 @@ function formatRatioCompact(ratio: number | undefined): string {
 }
 
 function getGroupRatio(other: LogOtherData | null): number | null {
-  const userPriceRatio = other?.user_price_ratio
-  if (
-    userPriceRatio != null &&
-    Number.isFinite(userPriceRatio) &&
-    userPriceRatio > 0
-  ) {
+  const userPriceRatio = getUserPriceRatio(other)
+  if (userPriceRatio != null) {
     return userPriceRatio
   }
 
@@ -342,27 +339,24 @@ function buildTypeDetailSegments(
         }
       }
     } else {
-      const userPriceRatio = other.user_price_ratio
-      const hasUserPriceRatio =
-        userPriceRatio != null &&
-        Number.isFinite(userPriceRatio) &&
-        userPriceRatio > 0
+      const userPriceRatio = getUserPriceRatio(other)
+      const hasUserPriceRatio = userPriceRatio != null
       const userGroupRatio = other.user_group_ratio
       const groupRatio = other.group_ratio
       const isUserGroup =
         userGroupRatio != null &&
         Number.isFinite(userGroupRatio) &&
         userGroupRatio !== -1
-      const effectiveRatio = hasUserPriceRatio
-        ? userPriceRatio
-        : isUserGroup
-          ? userGroupRatio
-          : groupRatio
-      const ratioLabel = hasUserPriceRatio
-        ? t('User Price Ratio')
-        : isUserGroup
-          ? t('User Exclusive Ratio')
-          : t('Group Ratio')
+      let effectiveRatio = groupRatio
+      let ratioLabel = t('Group Ratio')
+      if (isUserGroup) {
+        effectiveRatio = userGroupRatio
+        ratioLabel = t('User Exclusive Ratio')
+      }
+      if (hasUserPriceRatio) {
+        effectiveRatio = userPriceRatio
+        ratioLabel = t('User Price Ratio')
+      }
 
       if (effectiveRatio != null && Number.isFinite(effectiveRatio)) {
         segments.push({

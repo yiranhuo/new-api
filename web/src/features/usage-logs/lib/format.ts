@@ -174,6 +174,31 @@ export function parseLogOther(other: string): LogOtherData | null {
   }
 }
 
+/**
+ * Resolve the per-user price ratio snapshot for a usage log.
+ * Newer backends write it admin-only under `other.admin_info.user_price_ratio`
+ * (the top-level field is rejected by the public writer and kept only for
+ * older records), so both locations are checked.
+ */
+export function getUserPriceRatio(
+  other: LogOtherData | null
+): number | null {
+  if (!other) return null
+  for (const candidate of [
+    other.admin_info?.user_price_ratio,
+    other.user_price_ratio,
+  ]) {
+    if (
+      candidate != null &&
+      Number.isFinite(candidate) &&
+      candidate > 0
+    ) {
+      return candidate
+    }
+  }
+  return null
+}
+
 export function getReasoningEffortVariant(
   effort: string | undefined
 ): StatusBadgeProps['variant'] {
