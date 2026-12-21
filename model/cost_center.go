@@ -138,16 +138,24 @@ func CostCenterIncrementApply(rows []CostCenterDaily, lastId int, now int64) err
 	return DB.Transaction(func(tx *gorm.DB) error {
 		for _, row := range rows {
 			r := row
+			placeholder := "user-" + strconv.Itoa(r.UserId)
 			if r.Username == "" {
-				r.Username = "user-" + strconv.Itoa(r.UserId)
+				r.Username = placeholder
 			}
+			// A log row without a username yields the generic placeholder; it
+			// must not overwrite a real name that a previous batch recorded.
+			hasRealName := r.Username != placeholder
 			err := tx.Clauses(clause.OnConflict{
 				Columns: []clause.Column{{Name: "source"}, {Name: "day"}, {Name: "user_id"}},
+				// Qualify the target table in every expression: PostgreSQL reports
+				// "column reference is ambiguous" when ON CONFLICT DO UPDATE SET
+				// mixes a bare column name with EXCLUDED. The table name is
+				// accepted by MySQL and SQLite too, so one form fits all three.
 				DoUpdates: clause.Assignments(map[string]any{
-					"revenue":  gorm.Expr("revenue + ?", r.Revenue),
-					"cost":     gorm.Expr("cost + ?", r.Cost),
-					"requests": gorm.Expr("requests + ?", r.Requests),
-					"username": gorm.Expr("CASE WHEN ? <> '' THEN ? ELSE username END", r.Username, r.Username),
+					"revenue":  gorm.Expr("cost_center_daily.revenue + ?", r.Revenue),
+					"cost":     gorm.Expr("cost_center_daily.cost + ?", r.Cost),
+					"requests": gorm.Expr("cost_center_daily.requests + ?", r.Requests),
+					"username": gorm.Expr("CASE WHEN ? THEN ? ELSE cost_center_daily.username END", hasRealName, r.Username),
 				}),
 			}).Create(&r).Error
 			if err != nil {
