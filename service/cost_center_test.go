@@ -75,8 +75,14 @@ func TestAggregateCostCenterLogsByBusinessDay(t *testing.T) {
 		{Id: 3, UserId: 7, ChannelId: 2, CreatedAt: ts2, Username: "", Quota: 900000, Other: `{"group_ratio":1.8}`},
 	}
 	got := aggregateCostCenterLogs(rows, map[int]float64{2: 0.85}, loc)
-	if len(got) != 2 {
-		t.Fatalf("expected 2 buckets, got %d", len(got))
+	// The zero-quota row still creates an all-zero bucket (revenue 0, cost 0,
+	// requests 0) so the day/user appears in the table; it contributes nothing.
+	if len(got) != 3 {
+		t.Fatalf("expected 3 buckets, got %d", len(got))
+	}
+	zero := got[costCenterKey(model.CostCenterSourceNewAPI, "2026-12-13", 6)]
+	if zero == nil || zero.Requests != 0 || zero.Revenue != 0 || zero.Cost != 0 {
+		t.Fatalf("zero quota bucket should be all-zero: %+v", zero)
 	}
 	// bucket day 12-12 user 6
 	b1 := got[costCenterKey(model.CostCenterSourceNewAPI, "2026-12-12", 6)]
@@ -95,9 +101,6 @@ func TestAggregateCostCenterLogsByBusinessDay(t *testing.T) {
 	// cost fallback: 900000/1.8*0.85 = 425000 quota = 0.85 USD
 	if math.Abs(b3.Cost-0.85) > 1e-12 {
 		t.Fatalf("bucket 12-13 user 7 cost wrong: %+v", b3)
-	}
-	if got[costCenterKey(model.CostCenterSourceNewAPI, "2026-12-13", 6)] != nil {
-		t.Fatalf("zero quota row should not create a bucket")
 	}
 	if _, ok := got[costCenterKey(model.CostCenterSourceNewAPI, "2026-12-12", 6)]; !ok {
 		t.Fatalf("missing expected key")
