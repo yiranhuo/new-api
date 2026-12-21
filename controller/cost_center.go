@@ -61,6 +61,7 @@ type costCenterMonthPoint struct {
 
 type costCenterUserPoint struct {
 	UserId   int     `json:"user_id"`
+	Source   string  `json:"source"`
 	Username string  `json:"username"`
 	Revenue  float64 `json:"revenue"`
 	Cost     float64 `json:"cost"`
@@ -161,7 +162,10 @@ func GetCostCenterOverview(c *gin.Context) {
 		sources  map[string]*costCenterSourcePoint
 	}
 	dayMap := make(map[string]*dayAgg)
-	userMap := make(map[int]*costCenterUserPoint)
+	// User ids are only meaningful inside one source database: the two
+	// platforms share ids such as 1 and 2 but they are different accounts, so
+	// the per-user aggregation must be keyed by source as well.
+	userMap := make(map[string]*costCenterUserPoint)
 	var totalRevenue, totalCost float64
 	var totalRequests int64
 	for _, row := range rows {
@@ -186,10 +190,11 @@ func GetCostCenterOverview(c *gin.Context) {
 		totalCost += row.Cost
 		totalRequests += row.Requests
 
-		u, ok := userMap[row.UserId]
+		userKey := row.Source + "|" + strconv.Itoa(row.UserId)
+		u, ok := userMap[userKey]
 		if !ok {
-			u = &costCenterUserPoint{UserId: row.UserId, Username: row.Username}
-			userMap[row.UserId] = u
+			u = &costCenterUserPoint{UserId: row.UserId, Source: row.Source, Username: row.Username}
+			userMap[userKey] = u
 		}
 		if row.Username != "" {
 			u.Username = row.Username
@@ -248,6 +253,7 @@ func GetCostCenterOverview(c *gin.Context) {
 	for _, u := range userMap {
 		users = append(users, costCenterUserPoint{
 			UserId:   u.UserId,
+			Source:   u.Source,
 			Username: u.Username,
 			Revenue:  roundUSD(u.Revenue),
 			Cost:     roundUSD(u.Cost),
@@ -260,7 +266,13 @@ func GetCostCenterOverview(c *gin.Context) {
 		if users[i].Revenue != users[j].Revenue {
 			return users[i].Revenue > users[j].Revenue
 		}
-		return users[i].Cost > users[j].Cost
+		if users[i].Cost != users[j].Cost {
+			return users[i].Cost > users[j].Cost
+		}
+		if users[i].Source != users[j].Source {
+			return users[i].Source < users[j].Source
+		}
+		return users[i].UserId < users[j].UserId
 	})
 
 	// Monthly stats over the full history.

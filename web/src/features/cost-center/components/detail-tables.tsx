@@ -74,12 +74,15 @@ export function UsersTable({ users }: { users: CostCenterUserPoint[] }) {
           </TableHeader>
           <TableBody>
             {sorted.map((u) => (
-              <TableRow key={u.user_id}>
+              <TableRow key={`${u.source}-${u.user_id}`}>
                 <TableCell className='max-w-[180px] pl-4'>
                   <div className='truncate font-medium' title={u.username}>
                     {u.username || `user-${u.user_id}`}
                   </div>
-                  <div className='text-muted-foreground text-xs'>#{u.user_id}</div>
+                  <div className='text-muted-foreground flex items-center gap-1.5 text-xs'>
+                    <span>#{u.user_id}</span>
+                    <SourceBadge source={u.source} />
+                  </div>
                 </TableCell>
                 <TableCell className='min-w-[120px]'>
                   <div className='font-medium tabular-nums'>

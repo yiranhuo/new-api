@@ -45,7 +45,7 @@ import {
 import { SummaryCards } from './components/summary-cards'
 import { DailyAreaChart, DailyTrendChart, MonthlyBarChart } from './components/trend-charts'
 
-type RangePreset = '7d' | '30d' | 'month' | 'lastMonth' | 'all'
+type RangePreset = '7d' | '30d' | 'month' | 'lastMonth' | 'all' | 'custom'
 
 const SKELETON_CARDS = ['sk-card-1', 'sk-card-2', 'sk-card-3', 'sk-card-4']
 
@@ -104,8 +104,27 @@ export function CostCenter() {
   )
 
   const applyPreset = (next: RangePreset) => {
+    const nextRange = rangeForPreset(next)
     setPreset(next)
-    setRange(rangeForPreset(next))
+    setRange(nextRange)
+    // Keep the calendar on a month that the freshly loaded range covers.
+    setCalendarMonth(nextRange.end.slice(0, 7))
+    setSelectedDay(undefined)
+  }
+
+  // Browsing to a month outside the loaded range extends the range to include
+  // it, so the calendar is never a grid of empty cells for history we hold.
+  const handleCalendarMonthChange = (nextMonth: string) => {
+    setCalendarMonth(nextMonth)
+    const monthStart = `${nextMonth}-01`
+    const monthEnd = dayjs(monthStart).endOf('month').format('YYYY-MM-DD')
+    if (monthStart < range.start || monthEnd > range.end) {
+      setPreset('custom')
+      setRange((prev) => ({
+        start: monthStart < prev.start ? monthStart : prev.start,
+        end: monthEnd > prev.end ? monthEnd : prev.end,
+      }))
+    }
   }
 
   const isInitialLoading = query.isLoading && !data
@@ -241,7 +260,7 @@ export function CostCenter() {
                   <CalendarView
                     days={data.days}
                     month={calendarMonth}
-                    onMonthChange={setCalendarMonth}
+                    onMonthChange={handleCalendarMonthChange}
                     selectedDay={selectedDay}
                     onSelectDay={(day) => setSelectedDay(day)}
                   />

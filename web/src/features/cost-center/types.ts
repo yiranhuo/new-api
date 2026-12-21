@@ -37,6 +37,7 @@ export interface CostCenterMonthPoint {
 
 export interface CostCenterUserPoint {
   user_id: number
+  source: string
   username: string
   revenue: number
   cost: number
