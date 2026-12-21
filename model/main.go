@@ -378,6 +378,8 @@ func migrateDB() error {
 		&UserAccessToken{},
 		&UserChannelRoute{},
 		&UserGroupRate{},
+		&CostCenterDaily{},
+		&CostCenterSyncState{},
 	)
 	if err != nil {
 		return err

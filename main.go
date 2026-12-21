@@ -162,6 +162,9 @@ func main() {
 	// 数据看板
 	go model.UpdateQuotaData()
 
+	// 成本中心：启动后异步同步 consume 日志到成本中心日汇总表
+	service.StartCostCenterSyncTask()
+
 	// CHANNEL_UPDATE_FREQUENCY schedules the update of all balances, a system
 	// task registered below.
 	if os.Getenv("CHANNEL_UPDATE_FREQUENCY") != "" {

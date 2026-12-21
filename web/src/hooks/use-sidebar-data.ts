@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   Activity,
   Box,
+  ChartColumn,
   ClipboardList,
   CreditCard,
   FileText,
@@ -157,6 +158,12 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             title: t('Subscriptions'),
             url: '/subscriptions',
             icon: CreditCard,
+          },
+          {
+            title: t('Cost Center'),
+            url: '/cost-center',
+            icon: ChartColumn,
+            requiredRole: ROLE.ADMIN,
           },
           {
             title: t('System Info'),
