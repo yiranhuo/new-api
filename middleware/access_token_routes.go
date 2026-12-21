@@ -282,6 +282,11 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/task":                    accessTokenScopeRule("log:read"),
 	"GET /api/task/:task_id/artifacts": accessTokenScopeRule("usage:read"),
 
+	// router/api-router.go: /api/cost-center (admin reads only; the import
+	// endpoint stays session-only because it writes legacy history).
+	"GET /api/cost-center/overview": accessTokenScopeRule("billing:read"),
+	"POST /api/cost-center/import":  accessTokenSessionRule,
+
 	// router/api-router.go: /api/vendors, /api/models (admin)
 	"POST /api/vendors/operations/preview":  accessTokenScopeRule("model:read"),
 	"POST /api/vendors/operations":          accessTokenScopeRule("model:write"),
