@@ -48,10 +48,13 @@ import { formatCurrencyUSD } from '@/lib/format'
 
 import type { CostCenterDayRow, CostCenterMonthPoint } from '../types'
 
+// Pinned to fixed palette colors on purpose: the theme presets remap
+// --chart-1..5 to greens/teals, and profit must never render in green. These
+// match the summary cards (blue revenue, amber cost, violet profit).
 const CHART_COLORS = {
-  revenue: 'var(--chart-1)',
-  cost: 'var(--chart-2)',
-  profit: 'var(--chart-3)',
+  revenue: 'var(--color-blue-500)',
+  cost: 'var(--color-amber-500)',
+  profit: 'var(--color-violet-500)',
 }
 
 export function DailyTrendChart({ days }: { days: CostCenterDayRow[] }) {

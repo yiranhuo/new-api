@@ -193,17 +193,6 @@ func GetCostCenterEarliestDay() (string, error) {
 	return day, err
 }
 
-// ImportCostCenterRows inserts imported rows, skipping keys that already exist.
-func ImportCostCenterRows(rows []CostCenterDaily) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	return DB.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "source"}, {Name: "day"}, {Name: "user_id"}},
-		DoNothing: true,
-	}).CreateInBatches(rows, 500).Error
-}
-
 // SetCostCenterSyncErrorMessage stores the latest sync failure for the admin
 // page without touching the cursor.
 func SetCostCenterSyncErrorMessage(message string) error {

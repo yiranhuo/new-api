@@ -194,15 +194,6 @@ func fullBackfillCostCenter(loc *time.Location, ratios map[int]float64, now int6
 	return nil
 }
 
-// ImportCostCenterRows inserts static ikun2api daily rows idempotently, leaving
-// already imported rows untouched (the legacy platform is read-only history).
-func ImportCostCenterRows(rows []model.CostCenterDaily) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	return model.ImportCostCenterRows(rows)
-}
-
 // StartCostCenterSyncTask runs an initial sync and then keeps the cost center
 // fresh in the background on the master node.
 func StartCostCenterSyncTask() {

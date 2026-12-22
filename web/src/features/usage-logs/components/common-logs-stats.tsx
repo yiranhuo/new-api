@@ -122,7 +122,7 @@ export function CommonLogsStats(props: {
           <StatBadge
             label={t('Margin')}
             value={formatLogQuota(marginQuota)}
-            accent={marginQuota >= 0 ? 'bg-emerald-500/70' : 'bg-red-500/70'}
+            accent={marginQuota >= 0 ? 'bg-violet-500/70' : 'bg-rose-500/70'}
           />
         </>
       ) : null}

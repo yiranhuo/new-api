@@ -9,7 +9,6 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
-	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -152,6 +151,12 @@ func GetCostCenterOverview(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	// ikun2api history only counts up to the first day that has data from both
+	// platforms (inclusive). Existing legacy rows stay in the database for the
+	// record, but rows after that day are left out of every statistic below.
+	cutoff := costCenterLegacyCutoff(allRows)
+	rows = excludeLegacyAfter(rows, cutoff)
+	allRows = excludeLegacyAfter(allRows, cutoff)
 	states, _ := model.GetCostCenterSyncStates()
 
 	// Daily buckets
@@ -384,6 +389,44 @@ func GetCostCenterOverview(c *gin.Context) {
 	})
 }
 
+// costCenterLegacyCutoff returns the earliest day that holds rows from both
+// sources, i.e. the day newapi data started while ikun2api was still feeding.
+// Empty when the two sources never overlap, in which case nothing is dropped.
+func costCenterLegacyCutoff(rows []model.CostCenterDaily) string {
+	legacyDays := make(map[string]bool)
+	newDays := make(map[string]bool)
+	for _, row := range rows {
+		switch row.Source {
+		case model.CostCenterSourceIkun2API:
+			legacyDays[row.Day] = true
+		case model.CostCenterSourceNewAPI:
+			newDays[row.Day] = true
+		}
+	}
+	cutoff := ""
+	for day := range newDays {
+		if legacyDays[day] && (cutoff == "" || day < cutoff) {
+			cutoff = day
+		}
+	}
+	return cutoff
+}
+
+// excludeLegacyAfter drops ikun2api rows that fall strictly after cutoff.
+func excludeLegacyAfter(rows []model.CostCenterDaily, cutoff string) []model.CostCenterDaily {
+	if cutoff == "" {
+		return rows
+	}
+	kept := make([]model.CostCenterDaily, 0, len(rows))
+	for _, row := range rows {
+		if row.Source == model.CostCenterSourceIkun2API && row.Day > cutoff {
+			continue
+		}
+		kept = append(kept, row)
+	}
+	return kept
+}
+
 func countActiveDays(rows []costCenterDayRow) int {
 	n := 0
 	for _, row := range rows {
@@ -392,61 +435,4 @@ func countActiveDays(rows []costCenterDayRow) int {
 		}
 	}
 	return n
-}
-
-type costCenterImportPoint struct {
-	Day      string  `json:"day"`
-	UserId   int     `json:"user_id"`
-	Username string  `json:"username"`
-	Revenue  float64 `json:"revenue"`
-	Cost     float64 `json:"cost"`
-	Requests int64   `json:"requests"`
-}
-
-type costCenterImportRequest struct {
-	Source string                  `json:"source"`
-	Rows   []costCenterImportPoint `json:"rows"`
-}
-
-// ImportCostCenterHistory stores static daily figures from the legacy
-// ikun2api platform. Only the "ikun2api" source id is accepted.
-func ImportCostCenterHistory(c *gin.Context) {
-	var req costCenterImportRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
-		return
-	}
-	if req.Source != model.CostCenterSourceIkun2API {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "unsupported source"})
-		return
-	}
-	if len(req.Rows) == 0 {
-		c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"imported": 0}})
-		return
-	}
-	rows := make([]model.CostCenterDaily, 0, len(req.Rows))
-	for _, r := range req.Rows {
-		if _, err := time.Parse("2006-01-02", r.Day); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid day: " + r.Day})
-			return
-		}
-		username := r.Username
-		if username == "" {
-			username = "user-" + strconv.Itoa(r.UserId)
-		}
-		rows = append(rows, model.CostCenterDaily{
-			Source:   model.CostCenterSourceIkun2API,
-			Day:      r.Day,
-			UserId:   r.UserId,
-			Username: username,
-			Revenue:  r.Revenue,
-			Cost:     r.Cost,
-			Requests: r.Requests,
-		})
-	}
-	if err := service.ImportCostCenterRows(rows); err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"imported": len(rows)}})
 }

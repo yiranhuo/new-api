@@ -87,13 +87,9 @@ func TestCostCenterImportKeepsNewAPIDaySeparate(t *testing.T) {
 	require.NoError(t, CostCenterIncrementApply([]CostCenterDaily{
 		{Source: CostCenterSourceNewAPI, Day: "2026-12-12", UserId: 1, Username: "alice", Revenue: 1, Cost: 0.5, Requests: 1},
 	}, 1, 1))
-	require.NoError(t, ImportCostCenterRows([]CostCenterDaily{
-		{Source: CostCenterSourceIkun2API, Day: "2026-12-12", UserId: 1, Username: "legacy", Revenue: 10, Cost: 6, Requests: 7},
-	}))
-	// Importing the same key again is ignored.
-	require.NoError(t, ImportCostCenterRows([]CostCenterDaily{
-		{Source: CostCenterSourceIkun2API, Day: "2026-12-12", UserId: 1, Username: "changed", Revenue: 99, Cost: 99, Requests: 99},
-	}))
+	require.NoError(t, DB.Create(&CostCenterDaily{
+		Source: CostCenterSourceIkun2API, Day: "2026-12-12", UserId: 1, Username: "legacy", Revenue: 10, Cost: 6, Requests: 7,
+	}).Error)
 
 	var all []CostCenterDaily
 	require.NoError(t, DB.Order("source").Find(&all).Error)
@@ -113,9 +109,9 @@ func TestCostCenterBackfillReplacesOnlyNewAPIRows(t *testing.T) {
 	require.NoError(t, CostCenterBackfillReplace([]CostCenterDaily{
 		{Source: CostCenterSourceNewAPI, Day: "2026-12-12", UserId: 1, Username: "alice", Revenue: 5, Cost: 2, Requests: 3},
 	}, 10, 100))
-	require.NoError(t, ImportCostCenterRows([]CostCenterDaily{
-		{Source: CostCenterSourceIkun2API, Day: "2026-09-23", UserId: 1, Username: "legacy", Revenue: 10, Cost: 6, Requests: 7},
-	}))
+	require.NoError(t, DB.Create(&CostCenterDaily{
+		Source: CostCenterSourceIkun2API, Day: "2026-09-23", UserId: 1, Username: "legacy", Revenue: 10, Cost: 6, Requests: 7,
+	}).Error)
 	require.NoError(t, CostCenterBackfillReplace([]CostCenterDaily{
 		{Source: CostCenterSourceNewAPI, Day: "2026-12-13", UserId: 1, Username: "alice", Revenue: 8, Cost: 4, Requests: 6},
 	}, 20, 200))
