@@ -68,9 +68,9 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       hint: profitPositive ? t('Profitable') : t('Loss'),
       icon: TrendingUp,
       accent: profitPositive
-        ? 'text-violet-600 dark:text-violet-400'
+        ? 'text-foreground'
         : 'text-rose-600 dark:text-rose-400',
-      bg: profitPositive ? 'bg-violet-500/10' : 'bg-rose-500/10',
+      bg: profitPositive ? 'bg-foreground/10' : 'bg-rose-500/10',
     },
     {
       key: 'margin',
@@ -78,8 +78,8 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       value: (profitPositive ? '' : '-') + percent.format(Math.abs(totals.margin)) + '%',
       hint: t('Active Days') + ': ' + formatNumber(totals.days, locale),
       icon: Coins,
-      accent: 'text-fuchsia-600 dark:text-fuchsia-400',
-      bg: 'bg-fuchsia-500/10',
+      accent: 'text-foreground',
+      bg: 'bg-foreground/10',
     },
   ]
 

@@ -98,7 +98,7 @@ export function UsersTable({ users }: { users: CostCenterUserPoint[] }) {
                   className={cn(
                     'font-medium tabular-nums',
                     u.profit >= 0
-                      ? 'text-violet-600 dark:text-violet-400'
+                      ? 'text-foreground'
                       : 'text-rose-600 dark:text-rose-400'
                   )}
                 >
@@ -159,7 +159,7 @@ export function MonthlyTable({ months }: { months: CostCenterMonthPoint[] }) {
                   className={cn(
                     'font-medium tabular-nums',
                     m.profit >= 0
-                      ? 'text-violet-600 dark:text-violet-400'
+                      ? 'text-foreground'
                       : 'text-rose-600 dark:text-rose-400'
                   )}
                 >
