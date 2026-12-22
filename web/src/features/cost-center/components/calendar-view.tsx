@@ -112,21 +112,21 @@ export function CalendarView({
         </div>
       </CardHeader>
       <CardContent>
-        <div className='grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground'>
+        <div className='grid grid-cols-7 gap-1.5 text-center text-sm text-muted-foreground'>
           {weekdays.map((w) => (
             <div key={w.key} className='py-1 font-medium'>
               {w.label}
             </div>
           ))}
         </div>
-        <div className='mt-1 grid grid-cols-7 gap-1'>
+        <div className='mt-1 grid grid-cols-7 gap-1.5'>
           {cells.map((cell) => {
             const day = cell.day
             if (!day) {
               return (
                 <div
                   key={cell.key}
-                  className='min-h-[64px] sm:min-h-[92px]'
+                  className='min-h-[84px] sm:min-h-[112px] xl:min-h-[128px]'
                 />
               )
             }
@@ -143,7 +143,7 @@ export function CalendarView({
                 type='button'
                 onClick={() => onSelectDay?.(day)}
                 className={cn(
-                  'flex min-h-[64px] flex-col rounded-lg border border-transparent p-1 text-left transition-colors sm:min-h-[92px] sm:p-1.5',
+                  'flex min-h-[84px] flex-col rounded-lg border border-transparent p-1.5 text-left transition-colors sm:min-h-[112px] sm:p-2 xl:min-h-[128px]',
                   'hover:border-border hover:bg-accent/40',
                   isSelected && 'border-primary/60 bg-primary/5',
                   !hasData && 'bg-muted/30 text-muted-foreground',
@@ -152,17 +152,17 @@ export function CalendarView({
               >
                 <span
                   className={cn(
-                    'text-xs font-medium tabular-nums',
+                    'text-sm font-medium tabular-nums',
                     hasData ? 'text-foreground' : 'text-muted-foreground/60'
                   )}
                 >
                   {dnum}
                 </span>
                 {hasData && row ? (
-                  <div className='mt-0.5 flex flex-col gap-0.5 text-[10px] leading-tight sm:text-[11px]'>
+                  <div className='mt-1 flex flex-col gap-1 text-[11px] leading-tight sm:text-xs'>
                     <span
                       className={cn(
-                        'font-semibold tabular-nums',
+                        'text-sm font-semibold tabular-nums',
                         positive && 'text-foreground',
                         negative && 'text-rose-600 dark:text-rose-400'
                       )}

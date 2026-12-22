@@ -255,8 +255,8 @@ export function CostCenter() {
             </TabsContent>
 
             <TabsContent value='calendar' className='flex flex-col gap-3'>
-              <div className='grid grid-cols-1 gap-3 xl:grid-cols-3'>
-                <div className='xl:col-span-2'>
+              <div className='grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]'>
+                <div className='min-w-0'>
                   <CalendarView
                     days={data.days}
                     month={calendarMonth}
