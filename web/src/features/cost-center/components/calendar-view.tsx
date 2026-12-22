@@ -147,7 +147,7 @@ export function CalendarView({
                   'hover:border-border hover:bg-accent/40',
                   isSelected && 'border-primary/60 bg-primary/5',
                   !hasData && 'bg-muted/30 text-muted-foreground',
-                  positive && 'bg-emerald-500/8',
+                  positive && 'bg-violet-500/8',
                   negative && 'bg-rose-500/8'
                 )}
               >
@@ -164,7 +164,7 @@ export function CalendarView({
                     <span
                       className={cn(
                         'font-semibold tabular-nums',
-                        positive && 'text-emerald-600 dark:text-emerald-400',
+                        positive && 'text-violet-600 dark:text-violet-400',
                         negative && 'text-rose-600 dark:text-rose-400'
                       )}
                     >
@@ -185,7 +185,7 @@ export function CalendarView({
         </div>
         <div className='text-muted-foreground mt-3 flex flex-wrap items-center gap-3 text-xs'>
           <span className='flex items-center gap-1'>
-            <span className='inline-block size-2.5 rounded-sm bg-emerald-500/60' />
+            <span className='inline-block size-2.5 rounded-sm bg-violet-500/60' />
             {t('Profit')}
           </span>
           <span className='flex items-center gap-1'>

@@ -49,8 +49,8 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       value: formatCurrencyUSD(totals.revenue),
       hint: t('Total Requests') + ': ' + formatNumber(totals.requests, locale),
       icon: Wallet,
-      accent: 'text-emerald-600 dark:text-emerald-400',
-      bg: 'bg-emerald-500/10',
+      accent: 'text-blue-600 dark:text-blue-400',
+      bg: 'bg-blue-500/10',
     },
     {
       key: 'cost',
@@ -68,9 +68,9 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       hint: profitPositive ? t('Profitable') : t('Loss'),
       icon: TrendingUp,
       accent: profitPositive
-        ? 'text-blue-600 dark:text-blue-400'
+        ? 'text-violet-600 dark:text-violet-400'
         : 'text-rose-600 dark:text-rose-400',
-      bg: profitPositive ? 'bg-blue-500/10' : 'bg-rose-500/10',
+      bg: profitPositive ? 'bg-violet-500/10' : 'bg-rose-500/10',
     },
     {
       key: 'margin',
@@ -78,8 +78,8 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       value: (profitPositive ? '' : '-') + percent.format(Math.abs(totals.margin)) + '%',
       hint: t('Active Days') + ': ' + formatNumber(totals.days, locale),
       icon: Coins,
-      accent: 'text-violet-600 dark:text-violet-400',
-      bg: 'bg-violet-500/10',
+      accent: 'text-fuchsia-600 dark:text-fuchsia-400',
+      bg: 'bg-fuchsia-500/10',
     },
   ]
 
