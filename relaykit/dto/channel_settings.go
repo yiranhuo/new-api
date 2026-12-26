@@ -43,6 +43,11 @@ type ChannelSettings struct {
 	// channel. Empty follows the global gateway_signature setting; "off"
 	// disables impersonation for the channel even when the global switch is on.
 	TLSFingerprintProfile string `json:"tls_fingerprint_profile,omitempty"`
+	// SignatureSwap replaces Claude thinking signatures on the way out with
+	// genuine signatures minted by configured signature-source channels, and
+	// restores the original signature when the client sends the replacement
+	// back. Nil means the channel does not swap.
+	SignatureSwap *SignatureSwapSettings `json:"signature_swap,omitempty"`
 }
 
 // BindsTaskPlugin reports whether the channel is bound to the task plugin,

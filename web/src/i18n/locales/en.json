@@ -7967,7 +7967,11 @@
     "Upstream purchase cost": "Upstream purchase cost",
     "User Breakdown": "User Breakdown",
     "Yesterday": "Yesterday",
-    "users": "users"
+    "users": "users",
+    "Signature swap": "Signature swap",
+    "Replace Claude thinking signatures with signatures minted by the source channels below, and restore the original signature when the client sends them back.": "Replace Claude thinking signatures with signatures minted by the source channels below, and restore the original signature when the client sends them back.",
+    "Signature swap configuration (JSON)": "Signature swap configuration (JSON)",
+    "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model.": "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model."
   },
   "Per-user group access": "Per-user group access",
   "Grant group {{group}} to this user": "Grant group {{group}} to this user",

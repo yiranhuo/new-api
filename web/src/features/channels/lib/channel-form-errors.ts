@@ -37,6 +37,8 @@ const ADVANCED_SETTINGS_FIELDS = new Set<FieldPath<ChannelFormValues>>([
   'advanced_custom',
   'force_format',
   'thinking_to_content',
+  'signature_swap_enabled',
+  'signature_swap_json',
   'pass_through_body_enabled',
   'responses_websocket_enabled',
   'proxy',

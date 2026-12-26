@@ -7859,7 +7859,11 @@
     "Upstream purchase cost": "Coût d’achat amont",
     "User Breakdown": "Répartition par utilisateur",
     "Yesterday": "Hier",
-    "users": "utilisateurs"
+    "users": "utilisateurs",
+    "Signature swap": "签名换签",
+    "Replace Claude thinking signatures with signatures minted by the source channels below, and restore the original signature when the client sends them back.": "把 Claude 思考块的签名替换为下方换签渠道铸出的签名，并在客户端回传时还原原始签名。",
+    "Signature swap configuration (JSON)": "签名换签配置（JSON）",
+    "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model.": "sources 是用于铸签的换签渠道，按 priority 降序、同级按 weight 选取；tiers 按估算输入大小选择铸签题面与 max_tokens；models 为空表示所有 Claude 模型。"
   },
   "Per-user group access": "Accès aux groupes par utilisateur",
   "Grant group {{group}} to this user": "Autoriser le groupe {{group}} pour cet utilisateur",

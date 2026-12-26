@@ -264,6 +264,11 @@ export const channelFormSchema = z
     // Channel extra settings (stored in setting JSON, not sent directly)
     force_format: z.boolean().optional(),
     thinking_to_content: z.boolean().optional(),
+    signature_swap_enabled: z.boolean().optional(),
+    signature_swap_json: z
+      .string()
+      .optional()
+      .refine(isOptionalJsonObject, ERROR_MESSAGES.INVALID_JSON),
     proxy: z
       .string()
       .optional()
@@ -476,6 +481,8 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   // Channel extra settings
   force_format: false,
   thinking_to_content: false,
+  signature_swap_enabled: false,
+  signature_swap_json: '',
   proxy: '',
   http_protocol: HTTP_PROTOCOL_AUTO,
   http2_connection_shards: 1,
@@ -529,6 +536,8 @@ export function transformChannelToFormDefaults(
     request_plugins: [] as string[],
     force_format: false,
     thinking_to_content: false,
+    signature_swap_enabled: false,
+    signature_swap_json: '',
     proxy: '',
     http_protocol: HTTP_PROTOCOL_AUTO as 'auto' | 'http1',
     http2_connection_shards: 1,
@@ -556,6 +565,10 @@ export function transformChannelToFormDefaults(
           : [],
         force_format: parsed.force_format || false,
         thinking_to_content: parsed.thinking_to_content || false,
+        signature_swap_enabled: parsed.signature_swap?.enabled === true,
+        signature_swap_json: isJsonObjectValue(parsed.signature_swap)
+          ? JSON.stringify(parsed.signature_swap, null, 2)
+          : '',
         proxy: parsed.proxy || '',
         http_protocol: protocol,
         http2_connection_shards: protocol === HTTP_PROTOCOL_HTTP1 ? 1 : shards,
@@ -753,6 +766,22 @@ export function buildSettingJSON(formData: ChannelFormValues): string {
   }
   if (formData.tls_insecure_skip_verify === true) {
     settingObj.tls_insecure_skip_verify = true
+  }
+
+  let signatureSwap: Record<string, unknown> = {}
+  try {
+    const parsed = parseOptionalJson(formData.signature_swap_json)
+    if (isJsonObjectValue(parsed)) {
+      signatureSwap = parsed
+    }
+  } catch {
+    // The schema refine already rejects invalid JSON.
+  }
+  if (Object.keys(signatureSwap).length > 0) {
+    settingObj.signature_swap = {
+      ...signatureSwap,
+      enabled: formData.signature_swap_enabled === true,
+    }
   }
 
   return JSON.stringify(settingObj)

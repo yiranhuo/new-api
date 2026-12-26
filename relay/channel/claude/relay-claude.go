@@ -16,9 +16,11 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/signatureswap"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/sjson"
 )
 
 func stopReasonClaude2OpenAI(reason string) string {
@@ -124,6 +126,18 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 			}
 		}
 		countClaudeStreamBillableTools(info, &claudeResponse)
+		if claudeResponse.Type == "content_block_delta" && claudeResponse.Delta != nil && claudeResponse.Delta.Type == "signature_delta" && claudeResponse.Delta.Signature != "" {
+			originalSignature := claudeResponse.Delta.Signature
+			swapped := signatureswap.SwapSignature(c, originalSignature)
+			if swapped != originalSignature {
+				claudeResponse.Delta.Signature = swapped
+				if patched, err := sjson.Set(data, "delta.signature", swapped); err == nil {
+					data = patched
+				} else {
+					common.SysError(common.LogText("signature swap: failed to patch signature_delta: %s", err.Error()))
+				}
+			}
+		}
 		helper.ClaudeChunkData(c, claudeResponse, data)
 	} else if info.RelayFormat == types.RelayFormatOpenAI {
 		state, err := claudeToChatStreamState(info)
@@ -411,6 +425,26 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		claudeInfo.Usage.ClaudeCacheCreation5mTokens = claudeResponse.Usage.GetCacheCreation5mTokens()
 		claudeInfo.Usage.ClaudeCacheCreation1hTokens = claudeResponse.Usage.GetCacheCreation1hTokens()
 		claudeInfo.Usage.CompletionTokenDetails.ReasoningTokens = claudeResponse.Usage.GetThinkingTokens()
+	}
+	if info.RelayFormat == types.RelayFormatClaude {
+		changed := false
+		for i := range claudeResponse.Content {
+			block := &claudeResponse.Content[i]
+			if block.Type == "thinking" && block.Signature != "" {
+				swapped := signatureswap.SwapSignature(c, block.Signature)
+				if swapped != block.Signature {
+					block.Signature = swapped
+					changed = true
+				}
+			}
+		}
+		if changed {
+			if encoded, err := common.Marshal(&claudeResponse); err == nil {
+				data = encoded
+			} else {
+				common.SysError(common.LogText("signature swap: failed to re-marshal response: %s", err.Error()))
+			}
+		}
 	}
 	var responseData []byte
 	switch info.RelayFormat {

@@ -240,6 +240,7 @@ import {
 import { ModelRedirectPanel } from '../model-redirect-panel'
 import { PluginChannelRoutes } from '../plugin-channel-routes'
 import { ResponsesWebSocketSetting } from '../responses-websocket-setting'
+import { ChannelSignatureSwapField } from './channel-signature-swap-field'
 import { UpstreamModelSelection } from '../upstream-model-selection'
 import {
   ChannelConfiguration,
@@ -338,6 +339,8 @@ const SENSITIVE_FORM_FIELDS = [
   'azure_responses_version',
   'force_format',
   'thinking_to_content',
+  'signature_swap_enabled',
+  'signature_swap_json',
   'proxy',
   'http_protocol',
   'http2_connection_shards',
@@ -5088,6 +5091,7 @@ export function ChannelMutateDrawer({
                 {formatFields}
                 {ollamaOpenAIChatFields}
                 {thinkingFields}
+                <ChannelSignatureSwapField disabled={sensitiveLocked} />
                 {passthroughFields}
                 {systemPromptFields}
                 {systemPromptOverrideFields}

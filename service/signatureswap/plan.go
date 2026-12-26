@@ -1,0 +1,215 @@
+package signatureswap
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/relaykit/dto"
+	"github.com/QuantumNous/new-api/tokenkit"
+	"github.com/gin-gonic/gin"
+)
+
+// planContextKey stores the per-request SignatureSwap Plan in the gin context.
+const planContextKey constant.ContextKey = "signature_swap_plan"
+
+// Plan is the per-request signature-swap state. It is built by Prepare for
+// each relay attempt (a retry rebuilds it for the newly selected channel).
+type Plan struct {
+	ChannelID int
+	Model     string
+	Settings  *dto.SignatureSwapSettings
+	Tier      tierSpec
+
+	eligible bool
+	// swappedAny records that at least one signature in this request was
+	// replaced; failureRecorded / successRecorded ensure one circuit-breaker
+	// event per user request.
+	swappedAny      bool
+	successRecorded bool
+	failureRecorded bool
+}
+
+// Prepare builds the per-request plan. It is called from ClaudeHelper right
+// after the request clone, before model mapping, so requestModel is the model
+// name the client asked for. passThrough disables swapping because the request
+// body is forwarded untouched and its thinking blocks cannot be rewritten.
+func Prepare(c *gin.Context, channelID int, requestModel string, settings *dto.SignatureSwapSettings, estimateTokens int, request *dto.ClaudeRequest, passThrough bool) {
+	if c == nil {
+		return
+	}
+	if settings == nil {
+		common.SetContextKey(c, planContextKey, nil)
+		return
+	}
+	plan := &Plan{
+		ChannelID: channelID,
+		Model:     requestModel,
+		Settings:  settings,
+	}
+	tiers := resolveTiers(settings)
+	plan.Tier = resolveTier(tiers, estimateTokensFor(estimateTokens, request, requestModel))
+
+	switch {
+	case !settings.Enabled:
+	case passThrough:
+	case channelID <= 0:
+	case !signatureSwapModelAllowed(settings, requestModel):
+	case states.isCircuitOpen(channelID):
+	default:
+		plan.eligible = true
+	}
+	common.SetContextKey(c, planContextKey, plan)
+}
+
+func estimateTokensFor(estimate int, request *dto.ClaudeRequest, modelName string) int {
+	if estimate > 0 {
+		return estimate
+	}
+	if request == nil {
+		return 0
+	}
+	encoded, err := common.Marshal(request)
+	if err != nil {
+		return 0
+	}
+	return tokenkit.Estimate(modelName, string(encoded))
+}
+
+// signatureSwapModelAllowed applies the per-channel model allow-list. With no
+// explicit list, only Claude-family model names are swapped (the feature is
+// Claude-only).
+func signatureSwapModelAllowed(settings *dto.SignatureSwapSettings, modelName string) bool {
+	if len(settings.Models) > 0 {
+		return modelAllowed(settings.Models, modelName)
+	}
+	return strings.Contains(strings.ToLower(modelName), "claude")
+}
+
+func getPlan(c *gin.Context) *Plan {
+	plan, ok := common.GetContextKeyType[*Plan](c, planContextKey)
+	if !ok {
+		return nil
+	}
+	return plan
+}
+
+func signatureHash(signature string) string {
+	sum := sha256.Sum256([]byte(signature))
+	return fmt.Sprintf("%x", sum[:])
+}
+
+// mappingCache is a tiny process-local read through cache of S2 -> S1 mappings
+// so a follow-up turn does not hit the database for the same signature twice.
+type cachedMapping struct {
+	original  string
+	expiresAt int64
+}
+
+var mappingCache sync.Map
+
+func lookupOriginalSignature(swapped string) string {
+	key := signatureHash(swapped)
+	if cached, ok := mappingCache.Load(key); ok {
+		entry := cached.(cachedMapping)
+		if entry.expiresAt == 0 || entry.expiresAt > time.Now().Unix() {
+			return entry.original
+		}
+		mappingCache.Delete(key)
+	}
+	original := model.GetSignatureSwapMapping(key)
+	if original != "" {
+		mappingCache.Store(key, cachedMapping{original: original})
+		return original
+	}
+	return ""
+}
+
+func rememberMappingFor(plan *Plan, swapped, original string, expiresAt int64) error {
+	key := signatureHash(swapped)
+	channelID := 0
+	modelName := ""
+	if plan != nil {
+		channelID = plan.ChannelID
+		modelName = plan.Model
+	}
+	if err := model.SaveSignatureSwapMapping(key, original, channelID, modelName, expiresAt); err != nil {
+		common.SysError(common.LogText("signature swap: failed to save signature mapping: %s", err.Error()))
+		return err
+	}
+	mappingCache.Store(key, cachedMapping{original: original, expiresAt: expiresAt})
+	return nil
+}
+
+// RestoreRequest rewrites client-supplied swapped signatures back to the
+// original upstream signature before the request is sent. It runs for every
+// Claude request of a channel that has a signature-swap configuration, even
+// when swapping is currently disabled or its circuit is open: a conversation
+// started while swapping was on must keep working after it is switched off.
+func RestoreRequest(c *gin.Context, settings *dto.SignatureSwapSettings, request *dto.ClaudeRequest) {
+	if request == nil {
+		return
+	}
+	// A channel without a signature-swap configuration has no swapped
+	// signatures to restore, so skip the lookup entirely. A configured channel
+	// whose swap is currently disabled still restores: a conversation started
+	// while swapping was on must keep working after it is switched off.
+	if settings == nil {
+		return
+	}
+	if request.Messages == nil {
+		return
+	}
+	for i := range request.Messages {
+		message := &request.Messages[i]
+		if message.IsStringContent() {
+			continue
+		}
+		blocks, err := message.ParseContent()
+		if err != nil {
+			continue
+		}
+		changed := false
+		for j := range blocks {
+			block := &blocks[j]
+			if block.Type != "thinking" || block.Signature == "" {
+				continue
+			}
+			if original := lookupOriginalSignature(block.Signature); original != "" && original != block.Signature {
+				block.Signature = original
+				changed = true
+			}
+		}
+		if changed {
+			message.SetContent(blocks)
+		}
+	}
+}
+
+// recordSwapSuccess marks the request as a swap success and resets the
+// channel's consecutive-failure streak exactly once.
+func recordSwapSuccess(plan *Plan) {
+	plan.swappedAny = true
+	if plan.successRecorded {
+		return
+	}
+	plan.successRecorded = true
+	states.recordRequestSuccess(plan.ChannelID)
+}
+
+// recordSwapFailure marks one user request as having failed to swap and
+// disables further swapping for the rest of that request. Once the circuit
+// threshold is reached the channel's swapping pauses for the cooldown period.
+func recordSwapFailure(plan *Plan) {
+	plan.eligible = false
+	if plan.failureRecorded {
+		return
+	}
+	plan.failureRecorded = true
+	states.recordRequestFailure(plan.ChannelID, settingCircuitFailureThreshold(plan.Settings), settingCircuitCooldownSeconds(plan.Settings))
+}

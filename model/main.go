@@ -381,6 +381,7 @@ func migrateDB() error {
 		&UserGroupAccess{},
 		&CostCenterDaily{},
 		&CostCenterSyncState{},
+		&SignatureSwapMapping{},
 	)
 	if err != nil {
 		return err
