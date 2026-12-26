@@ -2983,7 +2983,7 @@
     "footer.columns.related.links.oneApi": "One API",
     "footer.columns.related.title": "Projets liés",
     "footer.defaultCopyright": "Tous droits réservés.",
-    "footer.new\u0061pi.projectAttributionSuffix": "Tous droits réservés. Conçu et développé par les contributeurs du projet.",
+    "footer.newapi.projectAttributionSuffix": "Tous droits réservés. Conçu et développé par les contributeurs du projet.",
     "For a stronger password": "Pour un mot de passe plus robuste",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "Pour les canaux personnalisés avancés, ceci ne s’applique qu’aux routes /v1/responses sans conversion de protocole.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "Pour les canaux ajoutés après le 10 mai 2025, pas besoin de supprimer \".\" des noms de modèles lors du déploiement",
@@ -7860,5 +7860,12 @@
     "User Breakdown": "Répartition par utilisateur",
     "Yesterday": "Hier",
     "users": "utilisateurs"
-  }
+  },
+  "Per-user group access": "Accès aux groupes par utilisateur",
+  "Grant group {{group}} to this user": "Autoriser le groupe {{group}} pour cet utilisateur",
+  "Rate": "Coefficient",
+  "Rate for group {{group}}": "Coefficient du groupe {{group}}",
+  "A blank rate follows the existing user and group billing rules.": "Un coefficient vide suit les règles de facturation actuelles de l’utilisateur et du groupe.",
+  "No groups are configured.": "Aucun groupe configuré.",
+  "Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group.": "Les groupes sélectionnés sont ajoutés aux accès de cet utilisateur. Pour un accès exclusif, excluez le groupe des règles globales et de groupe utilisateur, et ne l’utilisez pas comme groupe principal."
 }

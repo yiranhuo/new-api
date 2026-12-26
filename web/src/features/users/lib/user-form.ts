@@ -19,15 +19,15 @@ For commercial licensing, please contact support@quantumnous.com
 import { z } from 'zod'
 
 import {
+  normalizeAdminPermissions,
   type PermissionCatalog,
   type AdminPermissionMatrix,
-  normalizeAdminPermissions,
 } from '@/lib/admin-permissions'
 import { quotaUnitsToDollars } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 
 import { DEFAULT_GROUP } from '../constants'
-import { type UserFormData, type User } from '../types'
+import type { UserFormData, User } from '../types'
 
 // ============================================================================
 // Form Schema
@@ -41,6 +41,8 @@ export const userFormSchema = z.object({
   quota_dollars: z.number().min(0).optional(),
   group: z.string().optional(),
   price_ratio: z.number().min(0).optional(),
+  allowed_groups: z.array(z.string()).optional(),
+  group_rates: z.record(z.string(), z.number().positive()).optional(),
   remark: z.string().optional(),
   admin_permissions: z
     .record(z.string(), z.record(z.string(), z.boolean()))
@@ -61,6 +63,8 @@ export const USER_FORM_DEFAULT_VALUES: UserFormValues = {
   quota_dollars: 0,
   group: DEFAULT_GROUP,
   price_ratio: 0,
+  allowed_groups: [],
+  group_rates: {},
   remark: '',
   // Filled against the backend catalog at render time; see UsersMutateDrawer.
   admin_permissions: {},
@@ -107,6 +111,8 @@ export function transformFormDataToPayload(
         ? data.price_ratio
         : 0
     payload.remark = data.remark || undefined
+    payload.allowed_groups = data.allowed_groups ?? []
+    payload.group_rates = data.group_rates ?? {}
     payload.id = userId
   }
 
@@ -127,6 +133,8 @@ export function transformUserToFormDefaults(user: User): UserFormValues {
     quota_dollars: quotaUnitsToDollars(user.quota),
     group: user.group || DEFAULT_GROUP,
     price_ratio: user.price_ratio ?? 0,
+    allowed_groups: user.allowed_groups ?? [],
+    group_rates: user.group_rates ?? {},
     remark: user.remark || '',
     admin_permissions: user.admin_permissions ?? {},
   }

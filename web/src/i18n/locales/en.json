@@ -7968,5 +7968,12 @@
     "User Breakdown": "User Breakdown",
     "Yesterday": "Yesterday",
     "users": "users"
-  }
+  },
+  "Per-user group access": "Per-user group access",
+  "Grant group {{group}} to this user": "Grant group {{group}} to this user",
+  "Rate": "Rate",
+  "Rate for group {{group}}": "Rate for group {{group}}",
+  "A blank rate follows the existing user and group billing rules.": "A blank rate follows the existing user and group billing rules.",
+  "No groups are configured.": "No groups are configured.",
+  "Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group.": "Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group."
 }

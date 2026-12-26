@@ -16,6 +16,8 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/golang-jwt/jwt/v5"
@@ -364,6 +366,45 @@ func TestTryUserAuthCredentialClassification(t *testing.T) {
 	router.ServeHTTP(databaseFailureResponse, databaseFailureRequest)
 	assert.Equal(t, http.StatusInternalServerError, databaseFailureResponse.Code)
 	assert.Contains(t, databaseFailureResponse.Body.String(), "AUTH_INTERNAL_ERROR")
+}
+
+func TestTokenAuthAllowsDirectlyGrantedGroupAndRejectsAfterRevocation(t *testing.T) {
+	require.NoError(t, i18n.Init())
+	gin.SetMode(gin.TestMode)
+	setupDashboardAuthMiddlewareTest(t)
+	oldGroups := setting.UserUsableGroups2JSONString()
+	oldRatios := ratio_setting.GroupRatio2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(oldGroups))
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(oldRatios))
+	})
+	require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Default"}`))
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1,"private-models":2}`))
+	require.NoError(t, model.DB.AutoMigrate(&model.Token{}, &model.UserGroupAccess{}))
+	t.Setenv("LOG_SQL_DSN", "")
+	require.NoError(t, model.InitLogDB())
+
+	user := createMiddlewarePATUser(t, "direct-group-user", "direct-group-pat")
+	key := "directgroupkey0123456789abcdefghijklmnopqrstuvwx"
+	require.NoError(t, model.DB.Create(&model.Token{
+		UserId: user.Id, Key: key, Name: "private group key", Status: common.TokenStatusEnabled,
+		ExpiredTime: -1, UnlimitedQuota: true, Group: "private-models",
+	}).Error)
+	require.NoError(t, model.ReplaceUserAllowedGroups(user.Id, []string{"private-models"}))
+
+	router := gin.New()
+	router.GET("/v1/chat/completions", TokenAuth(), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	request := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/v1/chat/completions", nil)
+		req.Header.Set("Authorization", "Bearer sk-"+key)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+
+	assert.Equal(t, http.StatusNoContent, request().Code, "a direct grant authorizes the user's key group")
+	require.NoError(t, model.ReplaceUserAllowedGroups(user.Id, nil))
+	assert.Equal(t, http.StatusForbidden, request().Code, "revoking the grant blocks the same key group")
 }
 
 // Self-deleting an account soft-deletes the user but leaves its API keys in

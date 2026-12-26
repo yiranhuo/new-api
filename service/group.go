@@ -41,24 +41,80 @@ func GetUserUsableGroups(userGroup string) map[string]string {
 	return groupsCopy
 }
 
+// GetUserUsableGroupsWithUserGrants adds direct per-user grants without removing
+// any groups made available by the existing global or user-group rules.
+func GetUserUsableGroupsWithUserGrants(userGroup string, userGrants []string) map[string]string {
+	groups := GetUserUsableGroups(userGroup)
+	for _, group := range userGrants {
+		if group != "" && group != "auto" && ratio_setting.ContainsGroupRatio(group) {
+			if _, exists := groups[group]; !exists {
+				groups[group] = setting.GetUsableGroupDescription(group)
+			}
+		}
+	}
+	return groups
+}
+
+// GetUserUsableGroupsForUser resolves the existing group rules and direct grants.
+func GetUserUsableGroupsForUser(userId int, userGroup string) map[string]string {
+	if userId <= 0 {
+		return GetUserUsableGroups(userGroup)
+	}
+	userCache, err := model.GetUserCache(userId)
+	if err != nil {
+		return GetUserUsableGroups(userGroup)
+	}
+	return GetUserUsableGroupsWithUserGrants(userGroup, userCache.AllowedGroups)
+}
+
 func GroupInUserUsableGroups(userGroup, groupName string) bool {
 	_, ok := GetUserUsableGroups(userGroup)[groupName]
 	return ok
 }
 
+func GroupInUserUsableGroupsForUser(userId int, userGroup, groupName string) bool {
+	_, ok := GetUserUsableGroupsForUser(userId, userGroup)[groupName]
+	return ok
+}
+
 func IsUserSelectableGroup(userGroup, groupName string) bool {
+	return IsUserSelectableGroupWithUserGrants(userGroup, groupName, nil)
+}
+
+func IsUserSelectableGroupWithUserGrants(userGroup, groupName string, userGrants []string) bool {
 	if groupName == "" || groupName == "auto" {
 		return false
 	}
-	return GroupInUserUsableGroups(userGroup, groupName) && ratio_setting.ContainsGroupRatio(groupName)
+	_, ok := GetUserUsableGroupsWithUserGrants(userGroup, userGrants)[groupName]
+	return ok && ratio_setting.ContainsGroupRatio(groupName)
+}
+
+func IsUserSelectableGroupForUser(userId int, userGroup, groupName string) bool {
+	if groupName == "" || groupName == "auto" {
+		return false
+	}
+	_, ok := GetUserUsableGroupsForUser(userId, userGroup)[groupName]
+	return ok && ratio_setting.ContainsGroupRatio(groupName)
 }
 
 // GetUserAutoGroup 根据用户分组获取自动分组设置
 func GetUserAutoGroup(userGroup string) []string {
+	return GetUserAutoGroupWithUserGrants(userGroup, nil)
+}
+
+func GetUserAutoGroupForUser(userId int, userGroup string) []string {
+	groups := GetUserUsableGroupsForUser(userId, userGroup)
+	return filterAutoGroups(userGroup, groups)
+}
+
+func filterAutoGroups(userGroup string, usableGroups map[string]string) []string {
 	autoGroups := make([]string, 0)
 	seen := make(map[string]struct{})
 	for _, group := range setting.GetAutoGroups() {
-		if !IsUserSelectableGroup(userGroup, group) {
+		if group == "" || group == "auto" || !ratio_setting.ContainsGroupRatio(group) {
+			continue
+		}
+		if _, ok := usableGroups[group]; !ok {
 			continue
 		}
 		if _, ok := seen[group]; ok {
@@ -70,14 +126,22 @@ func GetUserAutoGroup(userGroup string) []string {
 	return autoGroups
 }
 
+func GetUserAutoGroupWithUserGrants(userGroup string, userGrants []string) []string {
+	return filterAutoGroups(userGroup, GetUserUsableGroupsWithUserGrants(userGroup, userGrants))
+}
+
 // FilterUserTokenAutoGroups applies current permissions before the current
 // per-token limit. It intentionally does not fall back to the global Auto list.
 func FilterUserTokenAutoGroups(userGroup string, groups []string) []string {
+	return FilterUserTokenAutoGroupsWithUserGrants(userGroup, groups, nil)
+}
+
+func FilterUserTokenAutoGroupsWithUserGrants(userGroup string, groups, userGrants []string) []string {
 	maxCount := setting.GetMaxTokenAutoGroups()
 	filtered := make([]string, 0, min(len(groups), maxCount))
 	seen := make(map[string]struct{})
 	for _, group := range groups {
-		if !IsUserSelectableGroup(userGroup, group) {
+		if !IsUserSelectableGroupWithUserGrants(userGroup, group, userGrants) {
 			continue
 		}
 		if _, ok := seen[group]; ok {
@@ -95,16 +159,28 @@ func FilterUserTokenAutoGroups(userGroup string, groups []string) []string {
 // GetRequestAutoGroups resolves the ordered Auto groups for the current token.
 // The absence of the context value means that the token inherits the complete
 // global Auto list; a present (even empty) value is an explicit token snapshot.
+func getCachedUserAllowedGroups(userId int) []string {
+	if userId <= 0 {
+		return nil
+	}
+	userCache, err := model.GetUserCache(userId)
+	if err != nil {
+		return nil
+	}
+	return userCache.AllowedGroups
+}
+
 func GetRequestAutoGroups(c *gin.Context, userGroup string) []string {
 	value, ok := common.GetContextKey(c, constant.ContextKeyTokenAutoGroups)
+	userGrants := getCachedUserAllowedGroups(c.GetInt("id"))
 	if !ok {
-		return GetUserAutoGroup(userGroup)
+		return GetUserAutoGroupWithUserGrants(userGroup, userGrants)
 	}
 	groups, ok := value.([]string)
 	if !ok {
 		return []string{}
 	}
-	return FilterUserTokenAutoGroups(userGroup, groups)
+	return FilterUserTokenAutoGroupsWithUserGrants(userGroup, groups, userGrants)
 }
 
 // GetGroupsEnabledModels 按 groups 顺序获取各分组启用的模型并去重

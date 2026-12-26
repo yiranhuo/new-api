@@ -46,6 +46,9 @@ export const userSchema = z.object({
   used_quota: z.number(),
   request_count: z.number(),
   group: z.string(),
+  allowed_groups: z.array(z.string()).optional(),
+  group_rates: z.record(z.string(), z.number()).optional(),
+  group_access_supported: z.boolean().optional(),
   price_ratio: z.number().optional(),
   aff_code: z.string().optional(),
   aff_count: z.number().optional(),
@@ -127,6 +130,8 @@ export interface UserFormData {
   quota?: number // Only used when updating user
   group?: string // Only used when updating user
   price_ratio?: number // Only used when updating user (0 = follow group default)
+  allowed_groups?: string[] // Additional per-user group grants
+  group_rates?: Record<string, number> // Per-user, per-group billing overrides
   remark?: string // Only used when updating user
   admin_permissions?: AdminPermissionMatrix
 }

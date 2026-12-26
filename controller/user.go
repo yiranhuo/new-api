@@ -23,6 +23,7 @@ import (
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/QuantumNous/new-api/constant"
 
@@ -426,6 +427,31 @@ func GetUser(c *gin.Context) {
 		common.ApiErrorT(c, "No permission to access users of same or higher level")
 		return
 	}
+	userCache, err := model.GetUserCache(user.Id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	configuredGroups := ratio_setting.GetGroupRatioCopy()
+	user.AllowedGroups = make([]string, 0, len(userCache.AllowedGroups))
+	for _, group := range userCache.AllowedGroups {
+		if group == "auto" {
+			continue
+		}
+		if _, exists := configuredGroups[group]; exists {
+			user.AllowedGroups = append(user.AllowedGroups, group)
+		}
+	}
+	user.GroupRates = make(map[string]float64)
+	user.GroupAccessSupported = true
+	for group, rate := range model.CacheGetUserGroupRates(user.Id) {
+		if group == "auto" {
+			continue
+		}
+		if _, exists := configuredGroups[group]; exists {
+			user.GroupRates[group] = rate
+		}
+	}
 	user.AdminPermissions = authz.Capabilities(user.Id, user.Role)
 	attachUserAdminStats([]*model.User{user})
 	c.JSON(http.StatusOK, gin.H{
@@ -652,7 +678,7 @@ func GetUserModels(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	groups := service.GetUserUsableGroups(user.Group)
+	groups := service.GetUserUsableGroupsWithUserGrants(user.Group, user.AllowedGroups)
 	group := c.Query("group")
 	var groupsToQuery []string
 	switch {
@@ -662,7 +688,7 @@ func GetUserModels(c *gin.Context) {
 		}
 	case group == "auto":
 		if _, ok := groups[group]; ok {
-			groupsToQuery = service.GetUserAutoGroup(user.Group)
+			groupsToQuery = service.GetUserAutoGroupWithUserGrants(user.Group, user.AllowedGroups)
 		}
 	default:
 		if _, ok := groups[group]; ok {
@@ -691,6 +717,18 @@ func UpdateUser(c *gin.Context) {
 	var rawFields map[string]json.RawMessage
 	_ = json.Unmarshal(rawBody, &rawFields)
 	_, hasPriceRatioField := rawFields["price_ratio"]
+	_, hasAllowedGroupsField := rawFields["allowed_groups"]
+	groupRatesRaw, hasGroupRatesField := rawFields["group_rates"]
+	updatedUser.AllowedGroupsSet = hasAllowedGroupsField
+	updatedUser.GroupRatesSet = hasGroupRatesField
+	if hasGroupRatesField {
+		var groupRates map[string]*float64
+		if err := json.Unmarshal(groupRatesRaw, &groupRates); err != nil {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
+		updatedUser.GroupRatesUpdate = groupRates
+	}
 
 	updatedUser.Username = strings.TrimSpace(updatedUser.Username)
 	if updatedUser.Username == "" {
@@ -700,6 +738,40 @@ func UpdateUser(c *gin.Context) {
 	if hasPriceRatioField && (math.IsNaN(updatedUser.PriceRatio) || math.IsInf(updatedUser.PriceRatio, 0) || updatedUser.PriceRatio < 0) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
+	}
+	groupRatios := ratio_setting.GetGroupRatioCopy()
+	if hasAllowedGroupsField {
+		seenGroups := make(map[string]struct{}, len(updatedUser.AllowedGroups))
+		uniqueGroups := make([]string, 0, len(updatedUser.AllowedGroups))
+		for _, group := range updatedUser.AllowedGroups {
+			group = strings.TrimSpace(group)
+			if group == "" || group == "auto" {
+				common.ApiErrorT(c, "Invalid parameters")
+				return
+			}
+			if _, ok := groupRatios[group]; !ok {
+				common.ApiErrorT(c, "Group {{group}} does not exist", map[string]any{"group": group})
+				return
+			}
+			if _, duplicate := seenGroups[group]; duplicate {
+				continue
+			}
+			seenGroups[group] = struct{}{}
+			uniqueGroups = append(uniqueGroups, group)
+		}
+		updatedUser.AllowedGroups = uniqueGroups
+	}
+	if hasGroupRatesField {
+		for group, rate := range updatedUser.GroupRatesUpdate {
+			if _, ok := groupRatios[group]; !ok || group == "auto" {
+				common.ApiErrorT(c, "Group {{group}} does not exist", map[string]any{"group": group})
+				return
+			}
+			if rate != nil && (*rate <= 0 || math.IsNaN(*rate) || math.IsInf(*rate, 0)) {
+				common.ApiErrorT(c, "Invalid parameters")
+				return
+			}
+		}
 	}
 	if err := common.Validate.StructExcept(&updatedUser, "Password"); err != nil {
 		common.ApiErrorT(c, "Invalid input {{error}}", map[string]any{"error": err.Error()})
@@ -731,6 +803,12 @@ func UpdateUser(c *gin.Context) {
 	if updatedUser.PriceRatio != originUser.PriceRatio {
 		auditParams["price_ratio"] = updatedUser.PriceRatio
 	}
+	if hasAllowedGroupsField {
+		auditParams["allowed_groups"] = updatedUser.AllowedGroups
+	}
+	if hasGroupRatesField {
+		auditParams["group_rates_count"] = len(updatedUser.GroupRatesUpdate)
+	}
 	// Resetting a password or rewriting the admin permission matrix changes what
 	// the managed account can do or who can sign in to it.
 	if updatePassword || updatedUser.AdminPermissions != nil {
@@ -753,6 +831,12 @@ func UpdateUser(c *gin.Context) {
 	}); err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if hasGroupRatesField {
+		if err := model.InitUserGroupRateCache(); err != nil {
+			common.ApiError(c, err)
+			return
+		}
 	}
 	if authzTouched {
 		model.BumpSyncTopic(model.SyncTopicAuthz)

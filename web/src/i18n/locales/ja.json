@@ -2983,7 +2983,7 @@
     "footer.columns.related.links.oneApi": "1つのAPI",
     "footer.columns.related.title": "関連プロジェクト",
     "footer.defaultCopyright": "すべての権利を留保します。",
-    "footer.new\u0061pi.projectAttributionSuffix": "すべての権利を留保します。プロジェクトコントリビューターにより設計・開発されています。",
+    "footer.newapi.projectAttributionSuffix": "すべての権利を留保します。プロジェクトコントリビューターにより設計・開発されています。",
     "For a stronger password": "より強いパスワードにするには",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "高度なカスタムチャネルでは、プロトコル変換を行わない /v1/responses ルートにのみ適用されます。",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "2025 年 5 月 10 日以降に追加されたチャネルの場合、デプロイ時にモデル名から「.」を削除する必要はありません",
@@ -7860,5 +7860,12 @@
     "User Breakdown": "ユーザー別内訳",
     "Yesterday": "昨日",
     "users": "ユーザー"
-  }
+  },
+  "Per-user group access": "ユーザーごとのグループ権限",
+  "Grant group {{group}} to this user": "このユーザーにグループ {{group}} を許可",
+  "Rate": "倍率",
+  "Rate for group {{group}}": "グループ {{group}} の倍率",
+  "A blank rate follows the existing user and group billing rules.": "倍率を空欄にすると、既存のユーザー・グループ課金ルールに従います。",
+  "No groups are configured.": "グループが設定されていません。",
+  "Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group.": "選択したグループをこのユーザーに追加で許可します。専用にするには、全体ルールやユーザーグループルールで公開せず、ユーザーの基本グループ名としても使わないでください。"
 }

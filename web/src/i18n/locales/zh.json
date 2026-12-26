@@ -7971,5 +7971,12 @@
     "User Breakdown": "用户明细",
     "Yesterday": "昨天",
     "users": "用户"
-  }
+  },
+  "Per-user group access": "用户专属分组权限",
+  "Grant group {{group}} to this user": "向此用户授权分组 {{group}}",
+  "Rate": "倍率",
+  "Rate for group {{group}}": "分组 {{group}} 的倍率",
+  "A blank rate follows the existing user and group billing rules.": "倍率留空时，沿用现有用户倍率和分组倍率规则。",
+  "No groups are configured.": "尚未配置分组。",
+  "Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group.": "勾选的分组会额外授权给该用户。若要保持专属，请勿通过全局或用户组规则开放该组，也不要把它用作任何用户的主分组。"
 }

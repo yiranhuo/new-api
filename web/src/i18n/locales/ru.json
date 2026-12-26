@@ -2983,7 +2983,7 @@
     "footer.columns.related.links.oneApi": "Один API",
     "footer.columns.related.title": "Связанные проекты",
     "footer.defaultCopyright": "Все права защищены.",
-    "footer.new\u0061pi.projectAttributionSuffix": "Все права защищены. Разработано участниками проекта.",
+    "footer.newapi.projectAttributionSuffix": "Все права защищены. Разработано участниками проекта.",
     "For a stronger password": "Чтобы сделать пароль надёжнее",
     "For advanced custom channels this applies only to /v1/responses routes without protocol conversion.": "Для расширенных пользовательских каналов это действует только для маршрутов /v1/responses без преобразования протокола.",
     "For channels added after May 10, 2025, no need to remove \".\" from model names during deployment": "Для каналов, добавленных после 10 мая 2025 г., не нужно удалять \".\" из имён моделей при развёртывании",
@@ -7860,5 +7860,12 @@
     "User Breakdown": "Разбивка по пользователям",
     "Yesterday": "Вчера",
     "users": "пользователей"
-  }
+  },
+  "Per-user group access": "Доступ пользователя к группам",
+  "Grant group {{group}} to this user": "Предоставить пользователю доступ к группе {{group}}",
+  "Rate": "Коэффициент",
+  "Rate for group {{group}}": "Коэффициент группы {{group}}",
+  "A blank rate follows the existing user and group billing rules.": "Пустое значение использует текущие правила тарификации пользователя и группы.",
+  "No groups are configured.": "Группы не настроены.",
+  "Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group.": "Выбранные группы добавляются к доступу этого пользователя. Для эксклюзивного доступа исключите группу из глобальных правил и правил групп пользователей и не используйте её как основную группу пользователя."
 }

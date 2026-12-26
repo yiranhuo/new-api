@@ -7930,5 +7930,12 @@
     "User Breakdown": "用戶明細",
     "Yesterday": "昨天",
     "users": "用戶"
-  }
+  },
+  "Per-user group access": "使用者專屬分組權限",
+  "Grant group {{group}} to this user": "授權分組 {{group}} 給此使用者",
+  "Rate": "倍率",
+  "Rate for group {{group}}": "分組 {{group}} 的倍率",
+  "A blank rate follows the existing user and group billing rules.": "倍率留空時，沿用現有使用者倍率與分組倍率規則。",
+  "No groups are configured.": "尚未設定分組。",
+  "Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group.": "勾選的分組會額外授權給該使用者。若要維持專屬，請勿透過全域或使用者群組規則開放該組，也不要將它用作任何使用者的主要分組。"
 }

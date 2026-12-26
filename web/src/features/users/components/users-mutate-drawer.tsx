@@ -66,10 +66,10 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { DraftNumberInput } from '@/features/system-settings/models/draft-number-input'
 import { getChannels } from '@/features/channels/api'
 import { CHANNEL_STATUS } from '@/features/channels/constants'
 import type { Channel } from '@/features/channels/types'
+import { DraftNumberInput } from '@/features/system-settings/models/draft-number-input'
 import {
   ADMIN_PERMISSION_ACTIONS,
   ADMIN_PERMISSION_RESOURCES,
@@ -126,6 +126,8 @@ export function UsersMutateDrawer({
   const currentUser = useAuthStore((s) => s.auth.user)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
+  const [userGroupAccessSupported, setUserGroupAccessSupported] =
+    useState(false)
   // Channel routing state (user -> assigned channels)
   const [selectedChannelIds, setSelectedChannelIds] = useState<number[]>([])
   const [initialChannelIds, setInitialChannelIds] = useState<number[]>([])
@@ -141,13 +143,17 @@ export function UsersMutateDrawer({
   const loadedPermissions = useRef<AdminPermissionMatrix | undefined>(undefined)
 
   // Fetch groups
-  const { data: groupsData } = useQuery({
+  const { data: groupsData, refetch: refetchGroups } = useQuery({
     queryKey: ['groups'],
     queryFn: async () => requireServerSuccess(await getGroups()),
     staleTime: 5 * 60 * 1000,
   })
 
   const groups = groupsData?.data || []
+
+  useEffect(() => {
+    if (open) void refetchGroups()
+  }, [open, refetchGroups])
 
   // Permission catalog is owned by the backend; fetched once and reused.
   const { data: permissionCatalog = EMPTY_PERMISSION_CATALOG } = useQuery({
@@ -164,6 +170,7 @@ export function UsersMutateDrawer({
   // Load existing data when updating
   useEffect(() => {
     if (open && isUpdate && currentRow) {
+      setUserGroupAccessSupported(false)
       setChannelSearch('')
       setChannelGroupFilter(currentRow.group || 'all')
       // For update, fetch fresh data
@@ -171,6 +178,9 @@ export function UsersMutateDrawer({
         .then((result) => {
           if (result.success && result.data) {
             loadedPermissions.current = result.data.admin_permissions
+            setUserGroupAccessSupported(
+              result.data.group_access_supported === true
+            )
             form.reset(transformUserToFormDefaults(result.data))
             if (result.data.group) {
               setChannelGroupFilter(result.data.group)
@@ -205,6 +215,7 @@ export function UsersMutateDrawer({
         })
     } else if (open && !isUpdate) {
       // For create, reset to defaults
+      setUserGroupAccessSupported(false)
       form.reset(USER_FORM_DEFAULT_VALUES)
       setSelectedChannelIds([])
       setInitialChannelIds([])
@@ -217,7 +228,7 @@ export function UsersMutateDrawer({
     if (!open || !isUpdate) return
     let cancelled = false
     setLoadingChannels(true)
-    getChannels({
+    void getChannels({
       group: channelGroupFilter === 'all' ? undefined : channelGroupFilter,
       p: 1,
       page_size: 200,
@@ -267,7 +278,9 @@ export function UsersMutateDrawer({
     status: number
   }) => {
     setSelectedChannelIds((prev) =>
-      prev.includes(ch.id) ? prev.filter((id) => id !== ch.id) : [...prev, ch.id]
+      prev.includes(ch.id)
+        ? prev.filter((id) => id !== ch.id)
+        : [...prev, ch.id]
     )
     setAssignedChannelSummaries((prev) => ({
       ...prev,
@@ -285,6 +298,8 @@ export function UsersMutateDrawer({
   const currencyLabel = getCurrencyLabel()
   const tokensOnly = currencyMeta.kind === 'tokens'
 
+  const selectedUserGroups = form.watch('allowed_groups') ?? []
+  const userGroupRates = form.watch('group_rates') ?? {}
   const currentQuotaRaw = form.watch('quota_dollars') || 0
   const selectedRole = form.watch('role')
   const canEditAdminPermissions = currentUser?.role === ROLE.SUPER_ADMIN
@@ -597,9 +612,7 @@ export function UsersMutateDrawer({
                             min={0}
                             step='any'
                             value={
-                              field.value && field.value > 0
-                                ? field.value
-                                : ''
+                              field.value && field.value > 0 ? field.value : ''
                             }
                             onValueChange={(next) => {
                               field.onChange(next >= 0 ? next : 0)
@@ -617,6 +630,104 @@ export function UsersMutateDrawer({
                       </FormItem>
                     )}
                   />
+
+                  {userGroupAccessSupported && (
+                    <div className='space-y-3'>
+                      <div>
+                        <Label>{t('Per-user group access')}</Label>
+                        <p className='text-muted-foreground mt-1 text-sm'>
+                          {t(
+                            'Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group.'
+                          )}
+                        </p>
+                      </div>
+                      <div className='max-h-56 space-y-2 overflow-y-auto rounded-md border p-3'>
+                        {groups
+                          .filter((group) => group !== 'auto')
+                          .map((group) => {
+                            const selected = selectedUserGroups.includes(group)
+                            const customRate = userGroupRates[group]
+                            return (
+                              <div
+                                key={group}
+                                className='flex flex-wrap items-center gap-3 border-b pb-2 last:border-b-0 last:pb-0'
+                              >
+                                <label className='flex min-w-40 flex-1 items-center gap-2 text-sm'>
+                                  <Checkbox
+                                    checked={selected}
+                                    aria-label={t(
+                                      'Grant group {{group}} to this user',
+                                      { group }
+                                    )}
+                                    onCheckedChange={(checked) => {
+                                      const next = checked
+                                        ? [
+                                            ...new Set([
+                                              ...selectedUserGroups,
+                                              group,
+                                            ]),
+                                          ]
+                                        : selectedUserGroups.filter(
+                                            (value) => value !== group
+                                          )
+                                      form.setValue('allowed_groups', next, {
+                                        shouldDirty: true,
+                                        shouldValidate: true,
+                                      })
+                                    }}
+                                  />
+                                  <span className='truncate'>{group}</span>
+                                </label>
+                                <div className='flex items-center gap-2'>
+                                  <Label
+                                    htmlFor={`user-group-rate-${group}`}
+                                    className='text-muted-foreground text-xs'
+                                  >
+                                    {t('Rate')}
+                                  </Label>
+                                  <DraftNumberInput
+                                    id={`user-group-rate-${group}`}
+                                    min={0}
+                                    step='any'
+                                    value={
+                                      customRate && customRate > 0
+                                        ? customRate
+                                        : ''
+                                    }
+                                    onValueChange={(value) => {
+                                      const nextRates = { ...userGroupRates }
+                                      if (value > 0 && Number.isFinite(value)) {
+                                        nextRates[group] = value
+                                      } else {
+                                        delete nextRates[group]
+                                      }
+                                      form.setValue('group_rates', nextRates, {
+                                        shouldDirty: true,
+                                        shouldValidate: true,
+                                      })
+                                    }}
+                                    aria-label={t('Rate for group {{group}}', {
+                                      group,
+                                    })}
+                                  />
+                                </div>
+                              </div>
+                            )
+                          })}
+                        {groups.filter((group) => group !== 'auto').length ===
+                          0 && (
+                          <p className='text-muted-foreground text-sm'>
+                            {t('No groups are configured.')}
+                          </p>
+                        )}
+                      </div>
+                      <p className='text-muted-foreground text-xs'>
+                        {t(
+                          'A blank rate follows the existing user and group billing rules.'
+                        )}
+                      </p>
+                    </div>
+                  )}
 
                   <FormField
                     control={form.control}
@@ -749,9 +860,7 @@ export function UsersMutateDrawer({
                       </SelectTrigger>
                       <SelectContent alignItemWithTrigger={false}>
                         <SelectGroup>
-                          <SelectItem value='all'>
-                            {t('All Groups')}
-                          </SelectItem>
+                          <SelectItem value='all'>{t('All Groups')}</SelectItem>
                           {groups.map((g) => (
                             <SelectItem key={g} value={g}>
                               {g}

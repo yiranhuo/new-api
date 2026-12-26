@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -253,7 +254,7 @@ func PublishUserAuthCache(userId int) error {
 		}
 		previousBase, verifiedBase := authoritative.ToBaseUser(), verified.ToBaseUser()
 		previousBase.Quota, verifiedBase.Quota = 0, 0
-		if *previousBase == *verifiedBase {
+		if reflect.DeepEqual(previousBase, verifiedBase) {
 			return nil
 		}
 		authoritative = verified

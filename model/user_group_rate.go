@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"math"
 	"sort"
 	"sync"
@@ -125,6 +126,61 @@ func CacheGetUserGroupRateEntries(group string) map[int]float64 {
 	}
 	userGroupRateMu.RUnlock()
 	return out
+}
+
+// CacheGetUserGroupRates returns a copy of all positive per-group overrides for a user.
+func CacheGetUserGroupRates(userId int) map[string]float64 {
+	if userId <= 0 {
+		return map[string]float64{}
+	}
+	ensureUserGroupRateCacheLoaded()
+	userGroupRateMu.RLock()
+	out := make(map[string]float64)
+	for key, value := range userGroupRateCache {
+		if key.userId == userId && value > 0 && !math.IsNaN(value) && !math.IsInf(value, 0) {
+			out[key.group] = value
+		}
+	}
+	userGroupRateMu.RUnlock()
+	return out
+}
+
+// ReplaceUserGroupRatesForUser replaces all per-group overrides for one user.
+func ReplaceUserGroupRatesForUser(userId int, rates map[string]*float64) error {
+	if userId <= 0 || DB == nil || !DB.Migrator().HasTable(&UserGroupRate{}) {
+		return nil
+	}
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		return ReplaceUserGroupRatesForUserTx(tx, userId, rates)
+	})
+	if err != nil {
+		return err
+	}
+	return InitUserGroupRateCache()
+}
+
+func ReplaceUserGroupRatesForUserTx(tx *gorm.DB, userId int, rates map[string]*float64) error {
+	if tx == nil || userId <= 0 {
+		return nil
+	}
+	if err := tx.Where("user_id = ?", userId).Delete(&UserGroupRate{}).Error; err != nil {
+		return err
+	}
+	rows := make([]UserGroupRate, 0, len(rates))
+	for group, rate := range rates {
+		if group == "" || rate == nil {
+			continue
+		}
+		if *rate <= 0 || math.IsNaN(*rate) || math.IsInf(*rate, 0) {
+			return errors.New("user group rate must be a finite number greater than 0: " + group)
+		}
+		value := *rate
+		rows = append(rows, UserGroupRate{UserId: userId, GroupName: group, RateMultiplier: &value})
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return tx.Create(&rows).Error
 }
 
 // UserGroupRateInput is one entry in a batch upsert for a group.

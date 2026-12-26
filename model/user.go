@@ -98,6 +98,12 @@ type User struct {
 	UsedQuota            int                        `json:"used_quota" gorm:"type:int;default:0;column:used_quota"` // used quota
 	RequestCount         int                        `json:"request_count" gorm:"type:int;default:0;"`               // request number
 	Group                string                     `json:"group" gorm:"type:varchar(64);default:'default'"`
+	AllowedGroups        []string                   `json:"allowed_groups,omitempty" gorm:"-:all"`
+	AllowedGroupsSet     bool                       `json:"-" gorm:"-:all"`
+	GroupRates           map[string]float64         `json:"group_rates,omitempty" gorm:"-:all"`
+	GroupAccessSupported bool                       `json:"group_access_supported,omitempty" gorm:"-:all"`
+	GroupRatesUpdate     map[string]*float64        `json:"-" gorm:"-:all"`
+	GroupRatesSet        bool                       `json:"-" gorm:"-:all"`
 	PriceRatio           float64                    `json:"price_ratio" gorm:"type:decimal(10,6);not null;default:0;column:price_ratio"`
 	AffCode              string                     `json:"aff_code" gorm:"type:varchar(32);column:aff_code;uniqueIndex"`
 	AffCount             int                        `json:"aff_count" gorm:"type:int;default:0;column:aff_count"`
@@ -119,16 +125,17 @@ type User struct {
 
 func (user *User) ToBaseUser() *UserBase {
 	cache := &UserBase{
-		Id:          user.Id,
-		Group:       user.Group,
-		Quota:       user.Quota,
-		Status:      user.Status,
-		Role:        user.Role,
-		Username:    user.Username,
-		Setting:     user.Setting,
-		Email:       user.Email,
-		AuthVersion: user.AuthVersion,
-		CacheSchema: userCacheSchemaVersion,
+		Id:            user.Id,
+		AllowedGroups: CacheGetUserAllowedGroups(user.Id),
+		Group:         user.Group,
+		Quota:         user.Quota,
+		Status:        user.Status,
+		Role:          user.Role,
+		Username:      user.Username,
+		Setting:       user.Setting,
+		Email:         user.Email,
+		AuthVersion:   user.AuthVersion,
+		CacheSchema:   userCacheSchemaVersion,
 	}
 	return cache
 }
@@ -897,6 +904,15 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 		return err
 	}
 	authChanged := (updatePassword && current.Password != newUser.Password) || current.Group != newUser.Group
+	if user.AllowedGroupsSet {
+		var currentAllowedGroups []string
+		if err = tx.Model(&UserGroupAccess{}).Where("user_id = ?", user.Id).Pluck("group_name", &currentAllowedGroups).Error; err != nil {
+			return err
+		}
+		if !sameUserGroupNames(currentAllowedGroups, user.AllowedGroups) {
+			authChanged = true
+		}
+	}
 	if authChanged {
 		newUser.AuthVersion, err = IncrementUserAuthVersionWithTx(tx, user.Id)
 		if err != nil {
@@ -905,6 +921,16 @@ func (user *User) EditWithTx(tx *gorm.DB, updatePassword bool) error {
 	}
 	if err = tx.Model(&current).Updates(updates).Error; err != nil {
 		return err
+	}
+	if user.AllowedGroupsSet {
+		if err = ReplaceUserAllowedGroupsTx(tx, user.Id, user.AllowedGroups); err != nil {
+			return err
+		}
+	}
+	if user.GroupRatesSet {
+		if err = ReplaceUserGroupRatesForUserTx(tx, user.Id, user.GroupRatesUpdate); err != nil {
+			return err
+		}
 	}
 	return tx.First(user, user.Id).Error
 }
@@ -994,6 +1020,7 @@ func (user *User) delete(identity *AuthSessionIdentity) (int64, error) {
 	}
 	_ = DeleteUserChannelRoutesByUser(user.Id)
 	_ = DeleteUserGroupRateByUser(user.Id)
+	_ = DeleteUserAllowedGroupsByUser(user.Id)
 	InvalidateUserPriceRatioCache(user.Id)
 	if _, err := RevokeAllUserSessions(user.Id, "user_deleted"); err != nil {
 		return revokedAccessTokens, err
@@ -1033,6 +1060,7 @@ func (user *User) HardDelete() (int64, error) {
 	}
 	_ = DeleteUserChannelRoutesByUser(user.Id)
 	_ = DeleteUserGroupRateByUser(user.Id)
+	_ = DeleteUserAllowedGroupsByUser(user.Id)
 	InvalidateUserPriceRatioCache(user.Id)
 	if err := publishCommittedUserAuthVersion(user.Id, deletedAuthVersion); err != nil {
 		common.SysError(common.LogText("failed to publish auth tombstone after hard deleting user %d: %v", user.Id, err))

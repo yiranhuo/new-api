@@ -378,6 +378,7 @@ func migrateDB() error {
 		&UserAccessToken{},
 		&UserChannelRoute{},
 		&UserGroupRate{},
+		&UserGroupAccess{},
 		&CostCenterDaily{},
 		&CostCenterSyncState{},
 	)
