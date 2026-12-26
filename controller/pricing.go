@@ -50,13 +50,16 @@ func GetPricing(c *gin.Context) {
 			delete(groupRatio, group)
 			continue
 		}
-		if userGroup != "" {
-			if ratio, ok := ratio_setting.GetGroupGroupRatio(userGroup, group); ok {
-				groupRatio[group] = ratio
-			}
-		}
 		if userId > 0 {
-			if ratio := model.CacheGetUserGroupRate(userId, group); ratio > 0 {
+			userPriceRatio, _ := model.CacheGetUserPriceRatio(userId)
+			groupRatio[group] = service.GetUserGroupEffectiveRatio(
+				userGroup,
+				group,
+				userPriceRatio,
+				model.CacheGetUserGroupRate(userId, group),
+			)
+		} else if userGroup != "" {
+			if ratio, ok := ratio_setting.GetGroupGroupRatio(userGroup, group); ok {
 				groupRatio[group] = ratio
 			}
 		}

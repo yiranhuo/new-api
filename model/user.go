@@ -101,6 +101,7 @@ type User struct {
 	AllowedGroups        []string                   `json:"allowed_groups,omitempty" gorm:"-:all"`
 	AllowedGroupsSet     bool                       `json:"-" gorm:"-:all"`
 	GroupRates           map[string]float64         `json:"group_rates,omitempty" gorm:"-:all"`
+	GroupDefaultRates    map[string]float64         `json:"group_default_rates,omitempty" gorm:"-:all"`
 	GroupAccessSupported bool                       `json:"group_access_supported,omitempty" gorm:"-:all"`
 	GroupRatesUpdate     map[string]*float64        `json:"-" gorm:"-:all"`
 	GroupRatesSet        bool                       `json:"-" gorm:"-:all"`

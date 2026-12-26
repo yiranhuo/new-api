@@ -79,7 +79,7 @@ import {
   type AdminPermissionMatrix,
 } from '@/lib/admin-permissions'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
-import { formatQuota, parseQuotaFromDollars } from '@/lib/format'
+import { formatNumber, formatQuota, parseQuotaFromDollars } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { accountPasswordSchema } from '@/lib/password-policy'
 import { ROLE } from '@/lib/roles'
@@ -128,6 +128,9 @@ export function UsersMutateDrawer({
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false)
   const [userGroupAccessSupported, setUserGroupAccessSupported] =
     useState(false)
+  const [userGroupDefaultRates, setUserGroupDefaultRates] = useState<
+    Record<string, number>
+  >({})
   // Channel routing state (user -> assigned channels)
   const [selectedChannelIds, setSelectedChannelIds] = useState<number[]>([])
   const [initialChannelIds, setInitialChannelIds] = useState<number[]>([])
@@ -171,6 +174,7 @@ export function UsersMutateDrawer({
   useEffect(() => {
     if (open && isUpdate && currentRow) {
       setUserGroupAccessSupported(false)
+      setUserGroupDefaultRates({})
       setChannelSearch('')
       setChannelGroupFilter(currentRow.group || 'all')
       // For update, fetch fresh data
@@ -181,6 +185,7 @@ export function UsersMutateDrawer({
             setUserGroupAccessSupported(
               result.data.group_access_supported === true
             )
+            setUserGroupDefaultRates(result.data.group_default_rates ?? {})
             form.reset(transformUserToFormDefaults(result.data))
             if (result.data.group) {
               setChannelGroupFilter(result.data.group)
@@ -216,6 +221,7 @@ export function UsersMutateDrawer({
     } else if (open && !isUpdate) {
       // For create, reset to defaults
       setUserGroupAccessSupported(false)
+      setUserGroupDefaultRates({})
       form.reset(USER_FORM_DEFAULT_VALUES)
       setSelectedChannelIds([])
       setInitialChannelIds([])
@@ -634,11 +640,9 @@ export function UsersMutateDrawer({
                   {userGroupAccessSupported && (
                     <div className='space-y-3'>
                       <div>
-                        <Label>{t('Per-user group access')}</Label>
+                        <Label>用户专属分组授权</Label>
                         <p className='text-muted-foreground mt-1 text-sm'>
-                          {t(
-                            'Selected groups are added to this user’s access. For exclusive access, keep the group out of global and user-group rules and do not use it as a user’s primary group.'
-                          )}
+                          此处只增加权限，不会撤销主分组或系统规则已开放的分组。勾选后，该用户可使用此分组。若要只开放给指定用户，请勿在“分组可见性”中全局开放或通过主分组规则开放，也不要把它设为任何用户的主分组。
                         </p>
                       </div>
                       <div className='max-h-56 space-y-2 overflow-y-auto rounded-md border p-3'>
@@ -655,10 +659,7 @@ export function UsersMutateDrawer({
                                 <label className='flex min-w-40 flex-1 items-center gap-2 text-sm'>
                                   <Checkbox
                                     checked={selected}
-                                    aria-label={t(
-                                      'Grant group {{group}} to this user',
-                                      { group }
-                                    )}
+                                    aria-label={`授权此用户使用分组 ${group}`}
                                     onCheckedChange={(checked) => {
                                       const next = checked
                                         ? [
@@ -683,7 +684,7 @@ export function UsersMutateDrawer({
                                     htmlFor={`user-group-rate-${group}`}
                                     className='text-muted-foreground text-xs'
                                   >
-                                    {t('Rate')}
+                                    倍率
                                   </Label>
                                   <DraftNumberInput
                                     id={`user-group-rate-${group}`}
@@ -706,25 +707,28 @@ export function UsersMutateDrawer({
                                         shouldValidate: true,
                                       })
                                     }}
-                                    aria-label={t('Rate for group {{group}}', {
-                                      group,
-                                    })}
+                                    aria-label={`分组 ${group} 的专属倍率`}
                                   />
                                 </div>
+                                <p className='text-muted-foreground w-full pl-6 text-xs'>
+                                  默认倍率：
+                                  {formatNumber(
+                                    userGroupDefaultRates[group] ?? 0
+                                  )}
+                                  倍。留空时沿用此倍率。
+                                </p>
                               </div>
                             )
                           })}
                         {groups.filter((group) => group !== 'auto').length ===
                           0 && (
                           <p className='text-muted-foreground text-sm'>
-                            {t('No groups are configured.')}
+                            当前没有已配置的分组。
                           </p>
                         )}
                       </div>
                       <p className='text-muted-foreground text-xs'>
-                        {t(
-                          'A blank rate follows the existing user and group billing rules.'
-                        )}
+                        每组可单独设置用户专属倍率。留空时使用该组显示的默认倍率。
                       </p>
                     </div>
                   )}

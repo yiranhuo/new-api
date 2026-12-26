@@ -48,6 +48,7 @@ export const userSchema = z.object({
   group: z.string(),
   allowed_groups: z.array(z.string()).optional(),
   group_rates: z.record(z.string(), z.number()).optional(),
+  group_default_rates: z.record(z.string(), z.number()).optional(),
   group_access_supported: z.boolean().optional(),
   price_ratio: z.number().optional(),
   aff_code: z.string().optional(),

@@ -36,9 +36,13 @@ func GetUserGroups(c *gin.Context) {
 		if desc, ok := userUsableGroups[groupName]; ok {
 			ratio := service.GetUserGroupRatio(userGroup, groupName)
 			if userId := c.GetInt("id"); userId > 0 {
-				if override := model.CacheGetUserGroupRate(userId, groupName); override > 0 {
-					ratio = override
-				}
+				userPriceRatio, _ := model.CacheGetUserPriceRatio(userId)
+				ratio = service.GetUserGroupEffectiveRatio(
+					userGroup,
+					groupName,
+					userPriceRatio,
+					model.CacheGetUserGroupRate(userId, groupName),
+				)
 			}
 			usableGroups[groupName] = map[string]any{
 				"ratio": ratio,

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"math"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -207,4 +208,24 @@ func GetUserGroupRatio(userGroup, group string) float64 {
 		return ratio
 	}
 	return ratio_setting.GetGroupRatio(group)
+}
+
+// GetUserGroupDefaultRatio returns the inherited ratio before any per-user,
+// per-billing-group override. The legacy user-wide ratio takes precedence over
+// the primary-user-group rule, matching request billing behavior.
+func GetUserGroupDefaultRatio(userGroup, group string, userPriceRatio float64) float64 {
+	if userPriceRatio > 0 && !math.IsNaN(userPriceRatio) && !math.IsInf(userPriceRatio, 0) {
+		return userPriceRatio
+	}
+	return GetUserGroupRatio(userGroup, group)
+}
+
+// GetUserGroupEffectiveRatio returns the ratio used for a user's billing group.
+// A per-user, per-group override wins over the legacy user-wide ratio and the
+// inherited group rules.
+func GetUserGroupEffectiveRatio(userGroup, group string, userPriceRatio, userGroupRatio float64) float64 {
+	if userGroupRatio > 0 && !math.IsNaN(userGroupRatio) && !math.IsInf(userGroupRatio, 0) {
+		return userGroupRatio
+	}
+	return GetUserGroupDefaultRatio(userGroup, group, userPriceRatio)
 }

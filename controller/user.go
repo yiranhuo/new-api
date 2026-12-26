@@ -443,6 +443,14 @@ func GetUser(c *gin.Context) {
 		}
 	}
 	user.GroupRates = make(map[string]float64)
+	user.GroupDefaultRates = make(map[string]float64, len(configuredGroups))
+	for group := range configuredGroups {
+		user.GroupDefaultRates[group] = service.GetUserGroupDefaultRatio(
+			user.Group,
+			group,
+			user.PriceRatio,
+		)
+	}
 	user.GroupAccessSupported = true
 	for group, rate := range model.CacheGetUserGroupRates(user.Id) {
 		if group == "auto" {
