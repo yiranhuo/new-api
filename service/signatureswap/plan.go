@@ -37,8 +37,10 @@ type Plan struct {
 
 // Prepare builds the per-request plan. It is called from ClaudeHelper right
 // after the request clone, before model mapping, so requestModel is the model
-// name the client asked for. passThrough disables swapping because the request
-// body is forwarded untouched and its thinking blocks cannot be rewritten.
+// name the client asked for. passThrough is accepted for callers that need to
+// distinguish wire-level pass-through: in that mode the DTO rewrite does not
+// reach the wire, so the handler restores the raw body with RestoreRequestBody
+// instead, while response swapping stays the same.
 func Prepare(c *gin.Context, channelID int, requestModel string, settings *dto.SignatureSwapSettings, estimateTokens int, request *dto.ClaudeRequest, passThrough bool) {
 	if c == nil {
 		return
@@ -57,7 +59,6 @@ func Prepare(c *gin.Context, channelID int, requestModel string, settings *dto.S
 
 	switch {
 	case !settings.Enabled:
-	case passThrough:
 	case channelID <= 0:
 	case !signatureSwapModelAllowed(settings, requestModel):
 	case states.isCircuitOpen(channelID):

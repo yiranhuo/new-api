@@ -105,8 +105,11 @@ func TestMintSwapAndRestore(t *testing.T) {
 		var body map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 		assert.Equal(t, "claude-opus-4-8", body["model"])
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"type":"message","content":[{"type":"thinking","thinking":"","signature":"minted-signature"}],"usage":{"input_tokens":1,"output_tokens":1}}`))
+		assert.Equal(t, true, body["stream"])
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n"))
+		_, _ = w.Write([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"minted-signature\"}}\n\n"))
+		_, _ = w.Write([]byte("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"))
 	}))
 	defer server.Close()
 
@@ -134,6 +137,28 @@ func TestMintSwapAndRestore(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, parsed, 1)
 	assert.Equal(t, "original-upstream-signature", parsed[0].Signature)
+}
+
+func TestRestoreRequestBody(t *testing.T) {
+	c, _ := newSignatureSwapTestContext(t)
+
+	settings := &dto.SignatureSwapSettings{Enabled: true}
+	// Mapping created by an earlier swap: client sees "minted", upstream expects "original".
+	require.NoError(t, model.SaveSignatureSwapMapping(signatureHash("minted-sig"), "original-sig", 7, "claude-opus-4-8", 0))
+
+	body := `{"model":"claude-opus-4-8","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"thinking","thinking":"...","signature":"minted-sig"},{"type":"text","text":"ok"}]}]}`
+	restored, changed := RestoreRequestBody(c, settings, []byte(body))
+	require.True(t, changed)
+	parsed := &dto.ClaudeRequest{}
+	require.NoError(t, common.Unmarshal(restored, parsed))
+	blocks, err := parsed.Messages[1].ParseContent()
+	require.NoError(t, err)
+	assert.Equal(t, "original-sig", blocks[0].Signature)
+
+	// Without a configured swap the raw body is left untouched.
+	same, changed := RestoreRequestBody(c, nil, []byte(body))
+	assert.False(t, changed)
+	assert.Equal(t, body, string(same))
 }
 
 func TestMintFailureFallsBackAndOpensCircuit(t *testing.T) {

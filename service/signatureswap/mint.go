@@ -1,6 +1,7 @@
 package signatureswap
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -74,7 +75,7 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 		"messages": []map[string]any{
 			{"role": "user", "content": prompt},
 		},
-		"stream": false,
+		"stream": true,
 	}
 	body, err := common.Marshal(payload)
 	if err != nil {
@@ -92,6 +93,7 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-api-key", key)
 	req.Header.Set("anthropic-version", "2023-06-01")
+	req.Header.Set("User-Agent", "claude-cli/2.1.321 (external, cli)")
 
 	channelSetting := channel.GetSetting()
 	client, err := service.GetHttpClientWithProxySettings(channelSetting.Proxy, channelSetting)
@@ -103,11 +105,8 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 		return "", fmt.Errorf("signature_swap: source channel %d request failed: %w", source.ChannelID, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, mintMaxResponseBytes))
-	if err != nil {
-		return "", fmt.Errorf("signature_swap: source channel %d read response: %w", source.ChannelID, err)
-	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, mintMaxResponseBytes))
 		preview := strings.TrimSpace(string(respBody))
 		if len(preview) > 300 {
 			preview = preview[:300]
@@ -115,6 +114,20 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 		return "", fmt.Errorf("signature_swap: source channel %d returned HTTP %d: %s", source.ChannelID, resp.StatusCode, preview)
 	}
 
+	// Some sources (43.131.251.155 among them) only return thinking blocks —
+	// and therefore a signature — when the request is streamed.
+	if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+		signature, err := readMintStreamSignature(resp.Body)
+		if err != nil {
+			return "", fmt.Errorf("signature_swap: source channel %d: %w", source.ChannelID, err)
+		}
+		return signature, nil
+	}
+
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, mintMaxResponseBytes))
+	if err != nil {
+		return "", fmt.Errorf("signature_swap: source channel %d read response: %w", source.ChannelID, err)
+	}
 	var parsed dto.ClaudeResponse
 	if err := common.Unmarshal(respBody, &parsed); err != nil {
 		return "", fmt.Errorf("signature_swap: source channel %d returned invalid JSON: %w", source.ChannelID, err)
@@ -125,6 +138,43 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 		}
 	}
 	return "", errNoSignatureInMintResponse
+}
+
+// readMintStreamSignature reads a Claude SSE stream and returns the last
+// thinking signature_delta it carries. Signature lines are much larger than
+// bufio.Scanner's default token limit, so the buffer is raised to the same cap
+// used for non-streaming responses.
+func readMintStreamSignature(body io.Reader) (string, error) {
+	scanner := bufio.NewScanner(io.LimitReader(body, mintMaxResponseBytes))
+	scanner.Buffer(make([]byte, 64*1024), mintMaxResponseBytes)
+	signature := ""
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" || data == "[DONE]" {
+			continue
+		}
+		var event dto.ClaudeResponse
+		if err := common.Unmarshal([]byte(data), &event); err != nil {
+			continue
+		}
+		if event.Type == "error" {
+			return "", fmt.Errorf("mint stream error: %v", event.Error)
+		}
+		if event.Type == "content_block_delta" && event.Delta != nil && event.Delta.Type == "signature_delta" && event.Delta.Signature != "" {
+			signature = event.Delta.Signature
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return "", fmt.Errorf("read mint stream: %w", err)
+	}
+	if signature == "" {
+		return "", errNoSignatureInMintResponse
+	}
+	return signature, nil
 }
 
 // sourceStateKey identifies a signature source for the failure counters.

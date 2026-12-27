@@ -107,6 +107,19 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		// client still gets one JSON document back. Rewrite the stored bytes so
 		// the replay reader and the archive both see the body that goes out.
 		if body, err := storage.Bytes(); err == nil {
+			// Pass-through forwards the stored bytes verbatim, so a restored
+			// request DTO never reaches the wire. Restore the caller's swapped
+			// signatures inside the raw JSON body instead.
+			if restored, changed := signatureswap.RestoreRequestBody(c, info.ChannelSetting.SignatureSwap, body); changed {
+				if next, storeErr := common.CreateBodyStorage(restored); storeErr == nil {
+					storage.Close()
+					storage = next
+					body = restored
+					c.Set(common.KeyBodyStorage, next)
+				} else {
+					return types.NewError(storeErr, types.ErrorCodeReadRequestBodyFailed)
+				}
+			}
 			if forcer, ok := adaptor.(channel.UpstreamStreamForcer); ok && forcer.SupportsUpstreamStreamAggregation() {
 				if wanted, reason := helper.ExplainForceUpstreamStream(info, body); !wanted {
 					logger.LogInfo(c, common.LogText("forced upstream stream declined for channel %d: %s", info.ChannelId, reason))
