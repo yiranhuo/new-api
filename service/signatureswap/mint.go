@@ -114,20 +114,22 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 		return "", fmt.Errorf("signature_swap: source channel %d returned HTTP %d: %s", source.ChannelID, resp.StatusCode, preview)
 	}
 
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, mintMaxResponseBytes))
+	if err != nil {
+		return "", fmt.Errorf("signature_swap: source channel %d read response: %w", source.ChannelID, err)
+	}
+
 	// Some sources (43.131.251.155 among them) only return thinking blocks —
-	// and therefore a signature — when the request is streamed.
-	if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-		signature, err := readMintStreamSignature(resp.Body)
+	// and therefore a signature — when the request is streamed, and they may
+	// omit the Content-Type header entirely. The body itself says what it is.
+	if isMintEventStream(resp.Header.Get("Content-Type"), respBody) {
+		signature, err := readMintStreamSignature(bytes.NewReader(respBody))
 		if err != nil {
 			return "", fmt.Errorf("signature_swap: source channel %d: %w", source.ChannelID, err)
 		}
 		return signature, nil
 	}
 
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, mintMaxResponseBytes))
-	if err != nil {
-		return "", fmt.Errorf("signature_swap: source channel %d read response: %w", source.ChannelID, err)
-	}
 	var parsed dto.ClaudeResponse
 	if err := common.Unmarshal(respBody, &parsed); err != nil {
 		return "", fmt.Errorf("signature_swap: source channel %d returned invalid JSON: %w", source.ChannelID, err)
@@ -138,6 +140,18 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 		}
 	}
 	return "", errNoSignatureInMintResponse
+}
+
+// isMintEventStream reports whether a mint response is a Claude SSE stream.
+// The Content-Type header is authoritative when present, but some sources
+// omit it or send text/plain, so the body's first non-empty line is used as
+// the fallback.
+func isMintEventStream(contentType string, body []byte) bool {
+	if strings.HasPrefix(strings.ToLower(contentType), "text/event-stream") {
+		return true
+	}
+	trimmed := bytes.TrimSpace(body)
+	return bytes.HasPrefix(trimmed, []byte("event:")) || bytes.HasPrefix(trimmed, []byte("data:"))
 }
 
 // readMintStreamSignature reads a Claude SSE stream and returns the last

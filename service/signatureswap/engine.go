@@ -3,6 +3,7 @@ package signatureswap
 import (
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/gin-gonic/gin"
 )
 
@@ -32,6 +33,7 @@ func mintWithFallback(plan *Plan, countRequestFailure bool) (signature string, s
 		tried++
 		sig, err := mintFromSource(plan, source)
 		if err != nil {
+			common.SysError(common.LogText("signature swap: channel %d source %s mint failed: %s", plan.ChannelID, key, err.Error()))
 			states.recordSourceFailure(plan.ChannelID, key, settingSourceFailureThreshold(plan.Settings), settingSourceCooldownSeconds(plan.Settings))
 			continue
 		}

@@ -139,6 +139,30 @@ func TestMintSwapAndRestore(t *testing.T) {
 	assert.Equal(t, "original-upstream-signature", parsed[0].Signature)
 }
 
+func TestMintStreamWithoutContentType(t *testing.T) {
+	c, _ := newSignatureSwapTestContext(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Some sources omit Content-Type on an SSE response.
+		_, _ = w.Write([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"minted-signature\"}}\n\n"))
+		_, _ = w.Write([]byte("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"))
+	}))
+	defer server.Close()
+
+	baseURL := server.URL
+	channel := &model.Channel{Name: "source", Type: 14, Key: "test-key", Status: common.ChannelStatusEnabled, BaseURL: &baseURL}
+	require.NoError(t, model.DB.Create(channel).Error)
+
+	settings := &dto.SignatureSwapSettings{
+		Enabled: true,
+		Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id, Priority: 10}},
+	}
+	request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hello"}}}
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+
+	assert.Equal(t, "minted-signature", SwapSignature(c, "original-upstream-signature"))
+}
+
 func TestRestoreRequestBody(t *testing.T) {
 	c, _ := newSignatureSwapTestContext(t)
 
