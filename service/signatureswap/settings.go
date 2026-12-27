@@ -20,8 +20,7 @@ const (
 	defaultCircuitCooldownSeconds  = 60
 	defaultPoolSize                = 0
 	defaultPoolTTLSeconds          = 900
-	defaultMaxUserPromptTokens     = 50000
-	defaultMinUserPromptTokens     = 64
+	defaultMaxUserPromptTokens     = 100000
 )
 
 // tierSpec is the resolved form of a SignatureSwapTier: the token bound, the
@@ -212,13 +211,6 @@ func settingMaxUserPromptTokens(s *dto.SignatureSwapSettings) int {
 		return s.MaxUserPromptTokens
 	}
 	return defaultMaxUserPromptTokens
-}
-
-func settingMinUserPromptTokens(s *dto.SignatureSwapSettings) int {
-	if s.MinUserPromptTokens > 0 {
-		return s.MinUserPromptTokens
-	}
-	return defaultMinUserPromptTokens
 }
 
 // modelAllowed applies the Models allow-list of a channel setting.

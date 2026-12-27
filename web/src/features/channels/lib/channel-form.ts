@@ -483,7 +483,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   force_format: false,
   thinking_to_content: false,
   signature_swap_enabled: false,
-  signature_swap_prompt_source: 'math',
+  signature_swap_prompt_source: 'user',
   signature_swap_json: '',
   proxy: '',
   http_protocol: HTTP_PROTOCOL_AUTO,
@@ -539,7 +539,7 @@ export function transformChannelToFormDefaults(
     force_format: false,
     thinking_to_content: false,
     signature_swap_enabled: false,
-    signature_swap_prompt_source: 'math' as 'math' | 'user',
+    signature_swap_prompt_source: 'user' as 'math' | 'user',
     signature_swap_json: '',
     proxy: '',
     http_protocol: HTTP_PROTOCOL_AUTO as 'auto' | 'http1',
@@ -570,7 +570,7 @@ export function transformChannelToFormDefaults(
         thinking_to_content: parsed.thinking_to_content || false,
         signature_swap_enabled: parsed.signature_swap?.enabled === true,
         signature_swap_prompt_source:
-          parsed.signature_swap?.prompt_source === 'user' ? 'user' : 'math',
+          parsed.signature_swap?.prompt_source === 'math' ? 'math' : 'user',
         signature_swap_json: isJsonObjectValue(parsed.signature_swap)
           ? JSON.stringify(parsed.signature_swap, null, 2)
           : '',
@@ -786,7 +786,7 @@ export function buildSettingJSON(formData: ChannelFormValues): string {
     settingObj.signature_swap = {
       ...signatureSwap,
       enabled: formData.signature_swap_enabled === true,
-      prompt_source: formData.signature_swap_prompt_source ?? 'math',
+      prompt_source: formData.signature_swap_prompt_source ?? 'user',
     }
   }
 

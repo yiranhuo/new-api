@@ -70,7 +70,7 @@ func Prepare(c *gin.Context, channelID int, requestModel string, settings *dto.S
 		switch {
 		case userTokens > settingMaxUserPromptTokens(settings):
 			oversized = true
-		case text != "" && userTokens >= settingMinUserPromptTokens(settings):
+		case text != "":
 			plan.prompt = text
 			plan.promptFromUser = true
 		}
@@ -88,12 +88,12 @@ func Prepare(c *gin.Context, channelID int, requestModel string, settings *dto.S
 	common.SetContextKey(c, planContextKey, plan)
 }
 
-// promptSource normalizes the configured mint prompt source. Empty means math.
+// promptSource normalizes the configured mint prompt source. Empty means user.
 func promptSource(settings *dto.SignatureSwapSettings) string {
-	if strings.EqualFold(strings.TrimSpace(settings.PromptSource), "user") {
-		return "user"
+	if strings.EqualFold(strings.TrimSpace(settings.PromptSource), "math") {
+		return "math"
 	}
-	return "math"
+	return "user"
 }
 
 // lastUserText returns the text of the last user message of the request:

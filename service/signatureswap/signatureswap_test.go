@@ -221,25 +221,23 @@ func TestPromptSourceUser(t *testing.T) {
 	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
 	assert.Equal(t, longText, lastPrompt, "user mode must mint from the last user message")
 
-	// Too short: fall back to the built-in math question for the tier.
+	// A short user message is still sent to the source as-is.
 	short := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, short, false)
 	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
-	builtinPrompt := lastPrompt
-	assert.NotEqual(t, "hi", lastPrompt)
-	assert.NotEmpty(t, builtinPrompt)
+	assert.Equal(t, "hi", lastPrompt, "a short user message must still be sent as the mint prompt")
 
 	// Oversized: not eligible, the original signature is returned untouched.
 	settings.MaxUserPromptTokens = 10
 	big := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: strings.Repeat("reasoning words ", 100)}}}
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, big, false)
 	assert.Equal(t, "original", SwapSignature(c, "original"))
-	assert.Equal(t, builtinPrompt, lastPrompt, "an oversized user message must not be sent to the source")
+	assert.Equal(t, "hi", lastPrompt, "an oversized user message must not be sent to the source")
 
 	settings.MaxUserPromptTokens = 0
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, short, false)
 	assert.NotNil(t, getPlan(c))
-	assert.Equal(t, "minted-signature", SwapSignature(c, "original"), "zero max uses the 50k default")
+	assert.Equal(t, "minted-signature", SwapSignature(c, "original"), "zero max uses the 100k default")
 
 	// Math mode keeps using the tier prompt and ignores the user message.
 	settings.PromptSource = "math"
@@ -252,7 +250,7 @@ func TestPromptSourceValidation(t *testing.T) {
 	assert.NoError(t, (&dto.SignatureSwapSettings{PromptSource: "user", Enabled: true, Sources: []dto.SignatureSwapSource{{ChannelID: 1}}}).Validate())
 	assert.NoError(t, (&dto.SignatureSwapSettings{PromptSource: "MATH"}).Validate())
 	assert.Error(t, (&dto.SignatureSwapSettings{PromptSource: "other"}).Validate())
-	assert.Error(t, (&dto.SignatureSwapSettings{MinUserPromptTokens: 200, MaxUserPromptTokens: 100}).Validate())
+	assert.Error(t, (&dto.SignatureSwapSettings{MaxUserPromptTokens: -1}).Validate())
 }
 
 func TestMintFailureFallsBackAndOpensCircuit(t *testing.T) {

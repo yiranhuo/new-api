@@ -42,8 +42,8 @@ function channelWithSetting(setting: Record<string, unknown>) {
 }
 
 describe('signature swap prompt source', () => {
-  test('new channels default to the math bank', () => {
-    expect(CHANNEL_FORM_DEFAULT_VALUES.signature_swap_prompt_source).toBe('math')
+  test('new channels default to the last user message', () => {
+    expect(CHANNEL_FORM_DEFAULT_VALUES.signature_swap_prompt_source).toBe('user')
     expect(
       JSON.parse(buildSettingJSON(CHANNEL_FORM_DEFAULT_VALUES))
     ).not.toHaveProperty('signature_swap')
@@ -55,8 +55,8 @@ describe('signature swap prompt source', () => {
         channelWithSetting({
           signature_swap: {
             enabled: true,
-            prompt_source: 'user',
-            max_user_prompt_tokens: 50000,
+            prompt_source: 'math',
+            max_user_prompt_tokens: 100000,
           },
         })
       ),
@@ -65,21 +65,21 @@ describe('signature swap prompt source', () => {
     const created = transformFormDataToCreatePayload(values)
     expect(typeof created.channel.setting).toBe('string')
     const setting = JSON.parse(created.channel.setting ?? '{}')
-    expect(setting.signature_swap.prompt_source).toBe('user')
-    expect(setting.signature_swap.max_user_prompt_tokens).toBe(50000)
+    expect(setting.signature_swap.prompt_source).toBe('math')
+    expect(setting.signature_swap.max_user_prompt_tokens).toBe(100000)
 
     const roundTripped = transformChannelToFormDefaults(
       channelWithSetting(setting)
     )
-    expect(roundTripped.signature_swap_prompt_source).toBe('user')
+    expect(roundTripped.signature_swap_prompt_source).toBe('math')
   })
 
-  test('a channel without a prompt source reloads as math', () => {
+  test('a channel without a prompt source reloads as user', () => {
     const values = transformChannelToFormDefaults(
       channelWithSetting({
         signature_swap: { enabled: true, models: ['claude-opus-4-8'] },
       })
     )
-    expect(values.signature_swap_prompt_source).toBe('math')
+    expect(values.signature_swap_prompt_source).toBe('user')
   })
 })

@@ -7937,7 +7937,7 @@
     "Mint prompt source": "換簽題源",
     "Math question bank": "數學題庫",
     "Last user message": "最後一條使用者訊息",
-    "What the mint request asks the source to think about. The math question bank picks a random question per tier; the last user message sends the text of the final user turn, falling back to the math bank when it is too short, and skips minting when it exceeds the token limit.": "換簽請求讓換簽源思考的內容：數學題庫按檔位隨機抽一道題；最後一條使用者訊息發送請求中最後一條 user 訊息的文字，過短時回退數學題庫，超過 token 上限時不換簽。"
+    "換簽請求讓換簽源思考的內容：最後一條使用者訊息發送請求中最後一條 user 訊息的文字；數學題庫按檔位隨機抽一道題。使用者訊息超過 token 上限時不換簽。": "換簽請求讓換簽源思考的內容：數學題庫按檔位隨機抽一道題；最後一條使用者訊息發送請求中最後一條 user 訊息的文字，過短時回退數學題庫，超過 token 上限時不換簽。"
   },
   "Per-user group access": "使用者專屬分組權限",
   "Grant group {{group}} to this user": "授權分組 {{group}} 給此使用者",

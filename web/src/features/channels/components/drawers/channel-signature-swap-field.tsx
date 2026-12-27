@@ -82,11 +82,11 @@ export function ChannelSignatureSwapField(props: { disabled?: boolean }) {
             <Select
               disabled={props.disabled}
               items={[
-                { value: 'math', label: t('Math question bank') },
                 { value: 'user', label: t('Last user message') },
+                { value: 'math', label: t('Math question bank') },
               ]}
               onValueChange={field.onChange}
-              value={field.value ?? 'math'}
+              value={field.value ?? 'user'}
             >
               <FormControl>
                 <SelectTrigger aria-label={t('Mint prompt source')}>
@@ -106,7 +106,7 @@ export function ChannelSignatureSwapField(props: { disabled?: boolean }) {
             </Select>
             <FormDescription>
               {t(
-                'What the mint request asks the source to think about. The math question bank picks a random question per tier; the last user message sends the text of the final user turn, falling back to the math bank when it is too short, and skips minting when it exceeds the token limit.'
+                'What the mint request asks the source to think about. The last user message sends the text of the final user turn; the math question bank picks a random question per tier. Minting is skipped when a user message exceeds the token limit.'
               )}
             </FormDescription>
             <FormMessage />

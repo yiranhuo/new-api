@@ -7975,7 +7975,7 @@
     "Mint prompt source": "Mint prompt source",
     "Math question bank": "Math question bank",
     "Last user message": "Last user message",
-    "What the mint request asks the source to think about. The math question bank picks a random question per tier; the last user message sends the text of the final user turn, falling back to the math bank when it is too short, and skips minting when it exceeds the token limit.": "What the mint request asks the source to think about. The math question bank picks a random question per tier; the last user message sends the text of the final user turn, falling back to the math bank when it is too short, and skips minting when it exceeds the token limit."
+    "What the mint request asks the source to think about. The last user message sends the text of the final user turn; the math question bank picks a random question per tier. Minting is skipped when a user message exceeds the token limit.": "What the mint request asks the source to think about. The last user message sends the text of the final user turn; the math question bank picks a random question per tier. Minting is skipped when a user message exceeds the token limit."
   },
   "Per-user group access": "Per-user group access",
   "Grant group {{group}} to this user": "Grant group {{group}} to this user",
