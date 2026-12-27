@@ -1,5 +1,9 @@
 {
   "translation": {
+    "User group access": "Groupes accessibles à l’utilisateur",
+    "Inherited access": "Accès hérité",
+    "Checked groups are available to this user. Access inherited from public or primary-group rules is checked and locked. Change those rules to revoke inherited access. Other checkboxes manage direct user grants.": "Les groupes cochés sont accessibles à cet utilisateur. Les accès hérités des règles publiques ou du groupe principal sont cochés et verrouillés. Modifiez ces règles pour les révoquer. Les autres cases gèrent les autorisations directes.",
+    "The primary group controls inherited access and default billing ratios. Additional group grants are listed below.": "Le groupe principal détermine les accès hérités et les coefficients de facturation par défaut. Les autorisations supplémentaires figurent ci-dessous.",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

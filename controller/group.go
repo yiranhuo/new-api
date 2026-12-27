@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"sort"
 
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
@@ -12,14 +13,28 @@ import (
 )
 
 func GetGroups(c *gin.Context) {
-	groupNames := make([]string, 0)
-	for groupName := range ratio_setting.GetGroupRatioCopy() {
+	configuredGroups := ratio_setting.GetGroupRatioCopy()
+	groupNames := make([]string, 0, len(configuredGroups))
+	inheritedGroups := make(map[string][]string, len(configuredGroups))
+	for groupName := range configuredGroups {
 		groupNames = append(groupNames, groupName)
+		inheritedGroups[groupName] = make([]string, 0)
+		for inheritedGroup := range service.GetUserUsableGroups(groupName) {
+			if inheritedGroup == "auto" {
+				continue
+			}
+			if _, exists := configuredGroups[inheritedGroup]; exists {
+				inheritedGroups[groupName] = append(inheritedGroups[groupName], inheritedGroup)
+			}
+		}
+		sort.Strings(inheritedGroups[groupName])
 	}
+	sort.Strings(groupNames)
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data":    groupNames,
+		"success":          true,
+		"message":          "",
+		"data":             groupNames,
+		"inherited_groups": inheritedGroups,
 	})
 }
 

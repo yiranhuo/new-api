@@ -1,5 +1,9 @@
 {
   "translation": {
+    "User group access": "Nhóm người dùng có thể truy cập",
+    "Inherited access": "Quyền truy cập kế thừa",
+    "Checked groups are available to this user. Access inherited from public or primary-group rules is checked and locked. Change those rules to revoke inherited access. Other checkboxes manage direct user grants.": "Các nhóm được chọn là nhóm người dùng này có thể truy cập. Quyền kế thừa từ quy tắc công khai hoặc nhóm chính được chọn và khóa. Hãy thay đổi các quy tắc đó để thu hồi quyền. Các ô còn lại quản lý quyền cấp trực tiếp cho người dùng.",
+    "The primary group controls inherited access and default billing ratios. Additional group grants are listed below.": "Nhóm chính xác định quyền truy cập kế thừa và hệ số tính phí mặc định. Các quyền bổ sung được liệt kê bên dưới.",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

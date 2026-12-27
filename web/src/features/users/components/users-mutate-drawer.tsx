@@ -97,7 +97,12 @@ import {
   updateUserChannelRoutes,
   type UserChannelRouteChannelSummary,
 } from '../api'
-import { BINDING_FIELDS, ERROR_MESSAGES, SUCCESS_MESSAGES } from '../constants'
+import {
+  BINDING_FIELDS,
+  DEFAULT_GROUP,
+  ERROR_MESSAGES,
+  SUCCESS_MESSAGES,
+} from '../constants'
 import {
   userFormSchema,
   type UserFormValues,
@@ -304,6 +309,9 @@ export function UsersMutateDrawer({
   const currencyLabel = getCurrencyLabel()
   const tokensOnly = currencyMeta.kind === 'tokens'
 
+  const selectedPrimaryGroup = form.watch('group') ?? DEFAULT_GROUP
+  const inheritedUserGroups =
+    groupsData?.inherited_groups?.[selectedPrimaryGroup] ?? []
   const selectedUserGroups = form.watch('allowed_groups') ?? []
   const userGroupRates = form.watch('group_rates') ?? {}
   const currentQuotaRaw = form.watch('quota_dollars') || 0
@@ -602,6 +610,11 @@ export function UsersMutateDrawer({
                             placeholder={t('Select a group')}
                           />
                         </FormControl>
+                        <FormDescription>
+                          {t(
+                            'The primary group controls inherited access and default billing ratios. Additional group grants are listed below.'
+                          )}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -640,16 +653,21 @@ export function UsersMutateDrawer({
                   {userGroupAccessSupported && (
                     <div className='space-y-3'>
                       <div>
-                        <Label>用户专属分组授权</Label>
+                        <Label>{t('User group access')}</Label>
                         <p className='text-muted-foreground mt-1 text-sm'>
-                          此处只增加权限，不会撤销主分组或系统规则已开放的分组。勾选后，该用户可使用此分组。若要只开放给指定用户，请勿在“分组可见性”中全局开放或通过主分组规则开放，也不要把它设为任何用户的主分组。
+                          {t(
+                            'Checked groups are available to this user. Access inherited from public or primary-group rules is checked and locked. Change those rules to revoke inherited access. Other checkboxes manage direct user grants.'
+                          )}
                         </p>
                       </div>
                       <div className='max-h-56 space-y-2 overflow-y-auto rounded-md border p-3'>
                         {groups
                           .filter((group) => group !== 'auto')
                           .map((group) => {
-                            const selected = selectedUserGroups.includes(group)
+                            const inherited =
+                              inheritedUserGroups.includes(group)
+                            const selected =
+                              inherited || selectedUserGroups.includes(group)
                             const customRate = userGroupRates[group]
                             return (
                               <div
@@ -659,6 +677,8 @@ export function UsersMutateDrawer({
                                 <label className='flex min-w-40 flex-1 items-center gap-2 text-sm'>
                                   <Checkbox
                                     checked={selected}
+                                    disabled={inherited}
+                                    className='data-disabled:cursor-not-allowed data-disabled:opacity-60'
                                     aria-label={`授权此用户使用分组 ${group}`}
                                     onCheckedChange={(checked) => {
                                       const next = checked
@@ -678,6 +698,11 @@ export function UsersMutateDrawer({
                                     }}
                                   />
                                   <span className='truncate'>{group}</span>
+                                  {inherited && (
+                                    <span className='text-muted-foreground text-xs'>
+                                      {t('Inherited access')}
+                                    </span>
+                                  )}
                                 </label>
                                 <div className='flex items-center gap-2'>
                                   <Label

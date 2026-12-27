@@ -1,5 +1,9 @@
 {
   "translation": {
+    "User group access": "User group access",
+    "Inherited access": "Inherited access",
+    "Checked groups are available to this user. Access inherited from public or primary-group rules is checked and locked. Change those rules to revoke inherited access. Other checkboxes manage direct user grants.": "Checked groups are available to this user. Access inherited from public or primary-group rules is checked and locked. Change those rules to revoke inherited access. Other checkboxes manage direct user grants.",
+    "The primary group controls inherited access and default billing ratios. Additional group grants are listed below.": "The primary group controls inherited access and default billing ratios. Additional group grants are listed below.",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

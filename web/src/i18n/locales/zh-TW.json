@@ -1,5 +1,9 @@
 {
   "translation": {
+    "User group access": "使用者可用群組",
+    "Inherited access": "繼承授權",
+    "Checked groups are available to this user. Access inherited from public or primary-group rules is checked and locked. Change those rules to revoke inherited access. Other checkboxes manage direct user grants.": "已勾選的是此使用者目前可用的群組。公開規則或主群組規則授予的權限會自動勾選並鎖定，需調整對應規則才能撤銷。其他核取方塊用於管理使用者的個別授權。",
+    "The primary group controls inherited access and default billing ratios. Additional group grants are listed below.": "主群組決定繼承的群組權限和預設計費倍率，額外的使用者授權在下方管理。",
     "360": "360",
     "1000": "1000",
     "10000": "10000",
