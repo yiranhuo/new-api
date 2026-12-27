@@ -126,6 +126,9 @@ func SyncCostCenterNewAPI() error {
 		return err
 	}
 	now := time.Now().Unix()
+	if err := model.InstallCostCenterIkunSnapshot(model.CostCenterIkunSnapshot(), now); err != nil {
+		return err
+	}
 	backfillDone := states["newapi_backfill_done"] == "1"
 	cursorText, hasCursor := states["newapi_last_id"]
 	if !backfillDone || !hasCursor {
@@ -201,6 +204,9 @@ func StartCostCenterSyncTask() {
 		return
 	}
 	costCenterStopCh = make(chan struct{})
+	if err := model.InstallCostCenterIkunSnapshot(model.CostCenterIkunSnapshot(), time.Now().Unix()); err != nil {
+		common.SysError(common.LogText("cost center snapshot install failed: %v", err))
+	}
 	go func() {
 		runCostCenterSyncOnce()
 		ticker := time.NewTicker(costCenterSyncInterval)

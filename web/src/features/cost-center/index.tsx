@@ -2,9 +2,9 @@
 Copyright (C) 2023-2026 QuantumNous
 
 This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as
-published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version.
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
 
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -16,10 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, LineChart, RefreshCw, Table2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -30,106 +31,219 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import dayjs from '@/lib/dayjs'
 import { cn } from '@/lib/utils'
 
-import { getCostCenterOverview } from './api'
-import { CalendarView } from './components/calendar-view'
+import {
+  createCostCenterExpense,
+  deleteCostCenterExpense,
+  getCostCenterOverview,
+} from './api'
+import { CalendarView, type CalendarMode } from './components/calendar-view'
 import {
   DayDetailCard,
   MonthlyTable,
   UsersTable,
 } from './components/detail-tables'
+import { ExpenseManager } from './components/expense-manager'
 import { SummaryCards } from './components/summary-cards'
-import { DailyAreaChart, DailyTrendChart, MonthlyBarChart } from './components/trend-charts'
+import {
+  DailyAreaChart,
+  DailyTrendChart,
+  MonthlyBarChart,
+} from './components/trend-charts'
 
-type RangePreset = '7d' | '30d' | 'month' | 'lastMonth' | 'all' | 'custom'
+type RangePreset =
+  | 'today'
+  | 'yesterday'
+  | 'week'
+  | 'month'
+  | 'lastMonth'
+  | 'year'
+  | 'all'
+  | 'custom'
 
 const SKELETON_CARDS = ['sk-card-1', 'sk-card-2', 'sk-card-3', 'sk-card-4']
+const HISTORY_START = '2026-09-01'
 
 function rangeForPreset(preset: RangePreset): { start: string; end: string } {
   const now = dayjs()
+  const today = now.format('YYYY-MM-DD')
+  const monday = now.subtract((now.day() + 6) % 7, 'day')
   switch (preset) {
-    case '7d':
-      return {
-        start: now.subtract(6, 'day').format('YYYY-MM-DD'),
-        end: now.format('YYYY-MM-DD'),
-      }
-    case '30d':
-      return {
-        start: now.subtract(29, 'day').format('YYYY-MM-DD'),
-        end: now.format('YYYY-MM-DD'),
-      }
+    case 'today':
+      return { start: today, end: today }
+    case 'yesterday': {
+      const yesterday = now.subtract(1, 'day').format('YYYY-MM-DD')
+      return { start: yesterday, end: yesterday }
+    }
+    case 'week':
+      return { start: monday.format('YYYY-MM-DD'), end: today }
     case 'month':
-      return {
-        start: now.startOf('month').format('YYYY-MM-DD'),
-        end: now.format('YYYY-MM-DD'),
-      }
+      return { start: now.startOf('month').format('YYYY-MM-DD'), end: today }
     case 'lastMonth': {
-      const prev = now.subtract(1, 'month')
+      const previous = now.subtract(1, 'month')
       return {
-        start: prev.startOf('month').format('YYYY-MM-DD'),
-        end: prev.endOf('month').format('YYYY-MM-DD'),
+        start: previous.startOf('month').format('YYYY-MM-DD'),
+        end: previous.endOf('month').format('YYYY-MM-DD'),
       }
     }
+    case 'year':
+      return { start: now.startOf('year').format('YYYY-MM-DD'), end: today }
     case 'all':
+      return { start: HISTORY_START, end: today }
+    case 'custom':
     default:
-      return { start: '2026-09-01', end: now.format('YYYY-MM-DD') }
+      return { start: today, end: today }
   }
 }
 
 export function CostCenter() {
   const { t } = useTranslation()
-  const [preset, setPreset] = useState<RangePreset>('30d')
+  const queryClient = useQueryClient()
+  const [preset, setPreset] = useState<RangePreset>('month')
   const [range, setRange] = useState<{ start: string; end: string }>(() =>
-    rangeForPreset('30d')
+    rangeForPreset('month')
   )
+  const [draftStart, setDraftStart] = useState(range.start)
+  const [draftEnd, setDraftEnd] = useState(range.end)
   const [calendarMonth, setCalendarMonth] = useState(() =>
     dayjs().format('YYYY-MM')
   )
-  const [selectedDay, setSelectedDay] = useState<string | undefined>(undefined)
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>('month')
+  const [selectedDay, setSelectedDay] = useState(() =>
+    dayjs().format('YYYY-MM-DD')
+  )
+
+  useEffect(() => {
+    setDraftStart(range.start)
+    setDraftEnd(range.end)
+  }, [range.start, range.end])
 
   const query = useQuery({
-    queryKey: ['cost-center', 'overview', range.start, range.end],
-    queryFn: () => getCostCenterOverview(range),
-    placeholderData: (prev) => prev,
+    queryKey: ['cost-center', 'overview', range.start, range.end, selectedDay],
+    queryFn: () => getCostCenterOverview({ ...range, user_day: selectedDay }),
+    placeholderData: (previous) => previous,
+  })
+
+  const createExpense = useMutation({
+    mutationFn: createCostCenterExpense,
+    onSuccess: async () => {
+      toast.success(t('Expense added'))
+      await queryClient.invalidateQueries({ queryKey: ['cost-center'] })
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  const removeExpense = useMutation({
+    mutationFn: deleteCostCenterExpense,
+    onSuccess: async () => {
+      toast.success(t('Expense deleted'))
+      await queryClient.invalidateQueries({ queryKey: ['cost-center'] })
+    },
+    onError: (error) => toast.error(error.message),
   })
 
   const data = query.data
   const selectedRow = useMemo(
-    () => data?.days.find((d) => d.day === selectedDay),
+    () => data?.days.find((day) => day.day === selectedDay),
     [data, selectedDay]
   )
+  const selectedDayUsers =
+    data?.selected_day === selectedDay ? data.selected_day_users : []
 
   const applyPreset = (next: RangePreset) => {
     const nextRange = rangeForPreset(next)
     setPreset(next)
     setRange(nextRange)
-    // Keep the calendar on a month that the freshly loaded range covers.
+    setDraftStart(nextRange.start)
+    setDraftEnd(nextRange.end)
     setCalendarMonth(nextRange.end.slice(0, 7))
-    setSelectedDay(undefined)
+    setSelectedDay(nextRange.end)
   }
 
-  // Browsing to a month outside the loaded range extends the range to include
-  // it, so the calendar is never a grid of empty cells for history we hold.
+  const applyCustomRange = () => {
+    if (!draftStart || !draftEnd) return
+    const nextRange =
+      draftStart <= draftEnd
+        ? { start: draftStart, end: draftEnd }
+        : { start: draftEnd, end: draftStart }
+    setPreset('custom')
+    setRange(nextRange)
+    setCalendarMonth(nextRange.end.slice(0, 7))
+    setSelectedDay(nextRange.end)
+  }
+
+  const handleCalendarModeChange = (nextMode: CalendarMode) => {
+    setCalendarMode(nextMode)
+    const selected = dayjs(selectedDay)
+    const mondayOffset = (selected.day() + 6) % 7
+    let requiredStart = `${calendarMonth}-01`
+    let requiredEnd = dayjs(`${calendarMonth}-01`)
+      .endOf('month')
+      .format('YYYY-MM-DD')
+    if (nextMode === 'year') {
+      requiredStart = `${selected.format('YYYY')}-01-01`
+      requiredEnd = `${selected.format('YYYY')}-12-31`
+    } else if (nextMode === 'week') {
+      requiredStart = selected
+        .subtract(mondayOffset, 'day')
+        .format('YYYY-MM-DD')
+      requiredEnd = selected.add(6 - mondayOffset, 'day').format('YYYY-MM-DD')
+    }
+    if (requiredStart < range.start || requiredEnd > range.end) {
+      setPreset('custom')
+      setRange((previous) => ({
+        start: requiredStart < previous.start ? requiredStart : previous.start,
+        end: requiredEnd > previous.end ? requiredEnd : previous.end,
+      }))
+    }
+  }
+
   const handleCalendarMonthChange = (nextMonth: string) => {
     setCalendarMonth(nextMonth)
+    const yearStart = `${nextMonth.slice(0, 4)}-01-01`
+    const yearEnd = `${nextMonth.slice(0, 4)}-12-31`
     const monthStart = `${nextMonth}-01`
     const monthEnd = dayjs(monthStart).endOf('month').format('YYYY-MM-DD')
-    if (monthStart < range.start || monthEnd > range.end) {
+    const nextRange =
+      calendarMode === 'year'
+        ? { start: yearStart, end: yearEnd }
+        : { start: monthStart, end: monthEnd }
+    if (nextRange.start < range.start || nextRange.end > range.end) {
       setPreset('custom')
-      setRange((prev) => ({
-        start: monthStart < prev.start ? monthStart : prev.start,
-        end: monthEnd > prev.end ? monthEnd : prev.end,
+      setRange((previous) => ({
+        start:
+          nextRange.start < previous.start ? nextRange.start : previous.start,
+        end: nextRange.end > previous.end ? nextRange.end : previous.end,
+      }))
+    }
+  }
+
+  const handleSelectDay = (day: string) => {
+    setSelectedDay(day)
+    setCalendarMonth(day.slice(0, 7))
+    const selected = dayjs(day)
+    const weekStart = selected
+      .subtract((selected.day() + 6) % 7, 'day')
+      .format('YYYY-MM-DD')
+    const weekEnd = selected
+      .add(7 - ((selected.day() + 6) % 7) - 1, 'day')
+      .format('YYYY-MM-DD')
+    const requiredStart = calendarMode === 'week' ? weekStart : day
+    const requiredEnd = calendarMode === 'week' ? weekEnd : day
+    if (requiredStart < range.start || requiredEnd > range.end) {
+      setPreset('custom')
+      setRange((previous) => ({
+        start: requiredStart < previous.start ? requiredStart : previous.start,
+        end: requiredEnd > previous.end ? requiredEnd : previous.end,
       }))
     }
   }
 
   const isInitialLoading = query.isLoading && !data
-  const isError = query.isError
-
   const lastSyncText = data?.meta.last_sync_at
     ? dayjs.unix(data.meta.last_sync_at).format('YYYY-MM-DD HH:mm:ss')
     : '-'
@@ -170,14 +284,16 @@ export function CostCenter() {
         </div>
       </header>
 
-      <div className='flex flex-wrap items-center justify-between gap-2'>
-        <div className='flex flex-wrap gap-1.5'>
+      <div className='flex flex-col gap-2'>
+        <div className='flex flex-wrap items-center gap-1.5'>
           {(
             [
-              ['7d', t('Last 7 days')],
-              ['30d', t('Last 30 days')],
+              ['today', t('Today')],
+              ['yesterday', t('Yesterday')],
+              ['week', t('This week')],
               ['month', t('This month')],
               ['lastMonth', t('Last month')],
+              ['year', t('This year')],
               ['all', t('All time')],
             ] as [RangePreset, string][]
           ).map(([key, label]) => (
@@ -191,23 +307,50 @@ export function CostCenter() {
               {label}
             </Button>
           ))}
+          <span className='text-muted-foreground ml-auto text-xs tabular-nums'>
+            {range.start} ~ {range.end}
+          </span>
         </div>
-        <span className='text-muted-foreground text-xs tabular-nums'>
-          {range.start} ~ {range.end}
-        </span>
+        <div className='flex flex-wrap items-end gap-2'>
+          <label className='grid gap-1 text-xs'>
+            <span className='text-muted-foreground'>{t('Start date')}</span>
+            <Input
+              type='date'
+              value={draftStart}
+              onChange={(event) => setDraftStart(event.target.value)}
+              className='h-8 w-40'
+            />
+          </label>
+          <label className='grid gap-1 text-xs'>
+            <span className='text-muted-foreground'>{t('End date')}</span>
+            <Input
+              type='date'
+              value={draftEnd}
+              onChange={(event) => setDraftEnd(event.target.value)}
+              className='h-8 w-40'
+            />
+          </label>
+          <Button
+            size='sm'
+            variant={preset === 'custom' ? 'default' : 'outline'}
+            onClick={applyCustomRange}
+          >
+            {t('Apply range')}
+          </Button>
+        </div>
       </div>
 
-      {isInitialLoading ? (
+      {isInitialLoading && (
         <div className='flex flex-col gap-3'>
-          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4'>
-            {SKELETON_CARDS.map((k) => (
-              <Skeleton key={k} className='h-[104px] rounded-xl' />
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5'>
+            {SKELETON_CARDS.map((key) => (
+              <Skeleton key={key} className='h-[104px] rounded-xl' />
             ))}
           </div>
           <Skeleton className='h-[340px] rounded-xl' />
         </div>
-      ) : null}
-      {isError && !isInitialLoading ? (
+      )}
+      {query.isError && !isInitialLoading && (
         <Card>
           <CardHeader>
             <CardTitle>{t('Failed to load cost center data')}</CardTitle>
@@ -216,19 +359,27 @@ export function CostCenter() {
             </CardDescription>
           </CardHeader>
         </Card>
-      ) : null}
-      {data && !isInitialLoading ? (
+      )}
+      {data && !isInitialLoading && (
         <>
-          {data.meta.last_error ? (
+          {data.meta.last_error && (
             <Card className='border border-rose-500/40 bg-rose-500/5'>
               <CardContent className='text-sm text-rose-600 dark:text-rose-400'>
                 {t('Last sync error')}: {data.meta.last_error}
               </CardContent>
             </Card>
-          ) : null}
-
+          )}
           <SummaryCards totals={data.totals} />
-
+          <ExpenseManager
+            expenses={data.expenses}
+            selectedDay={selectedDay}
+            onCreate={async (expense) => {
+              await createExpense.mutateAsync(expense)
+            }}
+            onDelete={async (id) => {
+              await removeExpense.mutateAsync(id)
+            }}
+          />
           <Tabs defaultValue='overview' className='gap-3'>
             <TabsList className='w-full sm:w-auto'>
               <TabsTrigger value='overview'>
@@ -244,7 +395,6 @@ export function CostCenter() {
                 <Table2 className='size-3.5' /> {t('Monthly')}
               </TabsTrigger>
             </TabsList>
-
             <TabsContent value='overview' className='flex flex-col gap-3'>
               <DailyTrendChart days={data.days} />
               <div className='grid grid-cols-1 gap-3 xl:grid-cols-2'>
@@ -252,43 +402,34 @@ export function CostCenter() {
                 <DailyAreaChart days={data.days} />
               </div>
               <DayDetailCard day={selectedRow} />
+              <div className='grid grid-cols-1 gap-3 xl:grid-cols-2'>
+                <UsersTable
+                  users={selectedDayUsers}
+                  title={t('Daily consumption ranking')}
+                  sortBy='revenue'
+                />
+                <UsersTable
+                  users={selectedDayUsers}
+                  title={t('Daily gross profit ranking')}
+                  sortBy='profit'
+                />
+              </div>
             </TabsContent>
-
             <TabsContent value='calendar' className='flex flex-col gap-3'>
               <div className='grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]'>
                 <div className='min-w-0'>
                   <CalendarView
                     days={data.days}
                     month={calendarMonth}
+                    mode={calendarMode}
+                    onModeChange={handleCalendarModeChange}
                     onMonthChange={handleCalendarMonthChange}
                     selectedDay={selectedDay}
-                    onSelectDay={(day) => setSelectedDay(day)}
+                    onSelectDay={handleSelectDay}
                   />
                 </div>
                 <div className='flex flex-col gap-3'>
-                  <DayDetailCard
-                    day={(() => {
-                      const row = data.days.find((d) => d.day === selectedDay)
-                      if (row) return row
-                      // Fall back to the selected calendar month's aggregate before a day is picked.
-                      const monthRows = data.days.filter((d) =>
-                        d.day.startsWith(calendarMonth)
-                      )
-                      if (monthRows.length === 0) return undefined
-                      const revenue = monthRows.reduce((s, d) => s + d.revenue, 0)
-                      const cost = monthRows.reduce((s, d) => s + d.cost, 0)
-                      const requests = monthRows.reduce((s, d) => s + d.requests, 0)
-                      return {
-                        day: calendarMonth,
-                        revenue,
-                        cost,
-                        profit: revenue - cost,
-                        margin: revenue > 0 ? ((revenue - cost) / revenue) * 100 : 0,
-                        requests,
-                        sources: [],
-                      }
-                    })()}
-                  />
+                  <DayDetailCard day={selectedRow} />
                   <Card>
                     <CardHeader>
                       <CardTitle className='text-sm'>
@@ -296,30 +437,53 @@ export function CostCenter() {
                       </CardTitle>
                     </CardHeader>
                     <CardContent className='flex flex-col gap-2 text-xs'>
-                      {data.meta.sources.map((s) => (
+                      {data.meta.sources.map((source) => (
                         <div
-                          key={s.source}
+                          key={source.source}
                           className='flex items-center justify-between gap-2'
                         >
-                          <Badge variant='outline'>{s.source}</Badge>
+                          <Badge variant='outline'>{source.source}</Badge>
                           <span className='text-muted-foreground tabular-nums'>
-                            {s.first_day && s.last_day
-                              ? `${s.first_day} ~ ${s.last_day} · ${s.users} ${t('users')}`
+                            {source.first_day && source.last_day
+                              ? `${source.first_day} ~ ${source.last_day} · ${source.users} ${t('users')}`
                               : t('No data')}
                           </span>
                         </div>
                       ))}
+                      <p className='text-muted-foreground mt-1'>
+                        {t(
+                          'Ikun2api totals are frozen from September 1 through December 14, 2026. User-level detail starts September 23.'
+                        )}
+                      </p>
                     </CardContent>
                   </Card>
                 </div>
               </div>
+              {selectedDay &&
+                selectedDay < data.meta.legacy_user_detail_start && (
+                  <p className='text-muted-foreground text-sm'>
+                    {t(
+                      'Ikun2api has daily totals for this date, but no user-level detail before September 23, 2026.'
+                    )}
+                  </p>
+                )}
+              <div className='grid grid-cols-1 gap-3 xl:grid-cols-2'>
+                <UsersTable
+                  users={selectedDayUsers}
+                  title={t('Daily consumption ranking')}
+                  sortBy='revenue'
+                />
+                <UsersTable
+                  users={selectedDayUsers}
+                  title={t('Daily gross profit ranking')}
+                  sortBy='profit'
+                />
+              </div>
             </TabsContent>
-
             <TabsContent value='users'>
               <UsersTable users={data.users} />
             </TabsContent>
-
-            <TabsContent value='monthly' className='flex flex-col gap-3'>
+            <TabsContent value='monthly'>
               <MonthlyTable months={data.monthly} />
             </TabsContent>
           </Tabs>
@@ -327,7 +491,7 @@ export function CostCenter() {
             {t('Amounts are shown in USD')}
           </p>
         </>
-      ) : null}
+      )}
     </div>
   )
 }

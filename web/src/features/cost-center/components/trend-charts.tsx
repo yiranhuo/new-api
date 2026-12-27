@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Area,
@@ -44,6 +45,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from '@/components/ui/chart'
+import { Checkbox } from '@/components/ui/checkbox'
 import { formatCurrencyUSD } from '@/lib/format'
 
 import type { CostCenterDayRow, CostCenterMonthPoint } from '../types'
@@ -59,6 +61,11 @@ const CHART_COLORS = {
 
 export function DailyTrendChart({ days }: { days: CostCenterDayRow[] }) {
   const { t } = useTranslation()
+  const [visible, setVisible] = useState({
+    revenue: true,
+    cost: true,
+    profit: true,
+  })
   const config = {
     revenue: { label: t('Total Revenue'), color: CHART_COLORS.revenue },
     cost: { label: t('Total Cost'), color: CHART_COLORS.cost },
@@ -69,15 +76,51 @@ export function DailyTrendChart({ days }: { days: CostCenterDayRow[] }) {
     <Card className='min-w-0'>
       <CardHeader>
         <CardTitle>{t('Daily Trend')}</CardTitle>
-        <CardDescription>{t('Revenue, cost and profit by day')}</CardDescription>
+        <CardDescription>
+          {t('Revenue, cost and profit by day')}
+        </CardDescription>
       </CardHeader>
       <CardContent className='px-2 sm:px-4'>
-        <ChartContainer config={config} className='aspect-auto h-[300px] w-full'>
-          <ComposedChart data={days} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <div className='mb-2 flex flex-wrap gap-x-4 gap-y-2'>
+          {(Object.keys(config) as (keyof typeof config)[]).map((key) => (
+            <label
+              key={key}
+              className='flex cursor-pointer items-center gap-2 text-xs'
+            >
+              <Checkbox
+                checked={visible[key]}
+                onCheckedChange={(checked) =>
+                  setVisible((previous) => ({
+                    ...previous,
+                    [key]: checked === true,
+                  }))
+                }
+                aria-label={`${t('Show series')} ${config[key].label}`}
+              />
+              <span>{config[key].label}</span>
+            </label>
+          ))}
+        </div>
+        <ChartContainer
+          config={config}
+          className='aspect-auto h-[300px] w-full'
+        >
+          <ComposedChart
+            data={days}
+            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+          >
             <defs>
               <linearGradient id='cc-revenue' x1='0' y1='0' x2='0' y2='1'>
-                <stop offset='5%' stopColor={CHART_COLORS.revenue} stopOpacity={0.28} />
-                <stop offset='95%' stopColor={CHART_COLORS.revenue} stopOpacity={0.02} />
+                <stop
+                  offset='5%'
+                  stopColor={CHART_COLORS.revenue}
+                  stopOpacity={0.28}
+                />
+                <stop
+                  offset='95%'
+                  stopColor={CHART_COLORS.revenue}
+                  stopOpacity={0.02}
+                />
               </linearGradient>
             </defs>
             <CartesianGrid vertical={false} strokeDasharray='4 4' />
@@ -118,35 +161,42 @@ export function DailyTrendChart({ days }: { days: CostCenterDayRow[] }) {
               }
             />
             <ChartLegend content={<ChartLegendContent />} />
-            <Area
-              type='monotone'
-              dataKey='revenue'
-              stroke={CHART_COLORS.revenue}
-              strokeWidth={2}
-              fill='url(#cc-revenue)'
-              dot={false}
-              activeDot={{ r: 3 }}
-            />
-            <Line
-              type='monotone'
-              dataKey='cost'
-              stroke={CHART_COLORS.cost}
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 3 }}
-            />
-            <Line
-              type='monotone'
-              dataKey='profit'
-              stroke={CHART_COLORS.profit}
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 3 }}
-            />
+            {visible.revenue && (
+              <Area
+                type='monotone'
+                dataKey='revenue'
+                stroke={CHART_COLORS.revenue}
+                strokeWidth={2}
+                fill='url(#cc-revenue)'
+                dot={false}
+                activeDot={{ r: 3 }}
+              />
+            )}
+            {visible.cost && (
+              <Line
+                type='monotone'
+                dataKey='cost'
+                stroke={CHART_COLORS.cost}
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 3 }}
+              />
+            )}
+            {visible.profit && (
+              <Line
+                type='monotone'
+                dataKey='profit'
+                stroke={CHART_COLORS.profit}
+                strokeWidth={2}
+                dot={false}
+                activeDot={{ r: 3 }}
+              />
+            )}
           </ComposedChart>
         </ChartContainer>
         <p className='text-muted-foreground mt-1 px-2 text-xs sm:px-0'>
-          {t('Peak daily revenue')}: {formatCurrencyUSD(
+          {t('Peak daily revenue')}:{' '}
+          {formatCurrencyUSD(
             days.reduce((max, d) => Math.max(max, d.revenue), 0)
           )}
         </p>
@@ -155,7 +205,11 @@ export function DailyTrendChart({ days }: { days: CostCenterDayRow[] }) {
   )
 }
 
-export function MonthlyBarChart({ months }: { months: CostCenterMonthPoint[] }) {
+export function MonthlyBarChart({
+  months,
+}: {
+  months: CostCenterMonthPoint[]
+}) {
   const { t } = useTranslation()
   const config = {
     revenue: { label: t('Total Revenue'), color: CHART_COLORS.revenue },
@@ -171,13 +225,26 @@ export function MonthlyBarChart({ months }: { months: CostCenterMonthPoint[] }) 
     <Card className='min-w-0'>
       <CardHeader>
         <CardTitle>{t('Monthly Breakdown')}</CardTitle>
-        <CardDescription>{t('Revenue, cost and profit by month')}</CardDescription>
+        <CardDescription>
+          {t('Revenue, cost and profit by month')}
+        </CardDescription>
       </CardHeader>
       <CardContent className='px-2 sm:px-4'>
-        <ChartContainer config={config} className='aspect-auto h-[300px] w-full'>
-          <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <ChartContainer
+          config={config}
+          className='aspect-auto h-[300px] w-full'
+        >
+          <BarChart
+            data={data}
+            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+          >
             <CartesianGrid vertical={false} strokeDasharray='4 4' />
-            <XAxis dataKey='label' tickLine={false} axisLine={false} tickMargin={8} />
+            <XAxis
+              dataKey='label'
+              tickLine={false}
+              axisLine={false}
+              tickMargin={8}
+            />
             <YAxis
               tickLine={false}
               axisLine={false}
@@ -201,9 +268,24 @@ export function MonthlyBarChart({ months }: { months: CostCenterMonthPoint[] }) 
               }
             />
             <ChartLegend content={<ChartLegendContent />} />
-            <Bar dataKey='revenue' fill={CHART_COLORS.revenue} radius={[4, 4, 0, 0]} maxBarSize={28} />
-            <Bar dataKey='cost' fill={CHART_COLORS.cost} radius={[4, 4, 0, 0]} maxBarSize={28} />
-            <Bar dataKey='profit' fill={CHART_COLORS.profit} radius={[4, 4, 0, 0]} maxBarSize={28} />
+            <Bar
+              dataKey='revenue'
+              fill={CHART_COLORS.revenue}
+              radius={[4, 4, 0, 0]}
+              maxBarSize={28}
+            />
+            <Bar
+              dataKey='cost'
+              fill={CHART_COLORS.cost}
+              radius={[4, 4, 0, 0]}
+              maxBarSize={28}
+            />
+            <Bar
+              dataKey='profit'
+              fill={CHART_COLORS.profit}
+              radius={[4, 4, 0, 0]}
+              maxBarSize={28}
+            />
           </BarChart>
         </ChartContainer>
       </CardContent>
@@ -221,11 +303,19 @@ export function DailyAreaChart({ days }: { days: CostCenterDayRow[] }) {
     <Card className='min-w-0'>
       <CardHeader>
         <CardTitle>{t('Daily Revenue vs Cost')}</CardTitle>
-        <CardDescription>{t('Compare revenue against upstream cost')}</CardDescription>
+        <CardDescription>
+          {t('Compare revenue against upstream cost')}
+        </CardDescription>
       </CardHeader>
       <CardContent className='px-2 sm:px-4'>
-        <ChartContainer config={config} className='aspect-auto h-[260px] w-full'>
-          <AreaChart data={days} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <ChartContainer
+          config={config}
+          className='aspect-auto h-[260px] w-full'
+        >
+          <AreaChart
+            data={days}
+            margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+          >
             <CartesianGrid vertical={false} strokeDasharray='4 4' />
             <XAxis
               dataKey='day'

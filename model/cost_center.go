@@ -211,3 +211,62 @@ func CostCenterTouchSyncState(lastId int, now int64) error {
 		return SetCostCenterSyncState(tx, "newapi_last_id", strconv.Itoa(lastId), now)
 	})
 }
+
+// CostCenterExpense records an operator-entered expense in USD.
+type CostCenterExpense struct {
+	Id        int     `json:"id" gorm:"primaryKey"`
+	Name      string  `json:"name" gorm:"type:varchar(100);not null"`
+	Day       string  `json:"day" gorm:"type:varchar(10);not null;index"`
+	Amount    float64 `json:"amount" gorm:"type:decimal(20,6);not null"`
+	Note      string  `json:"note" gorm:"type:varchar(500)"`
+	CreatedBy int     `json:"created_by" gorm:"not null;default:0"`
+	CreatedAt int64   `json:"created_at" gorm:"not null"`
+}
+
+func (CostCenterExpense) TableName() string { return "cost_center_expenses" }
+
+func ListCostCenterExpenses(start, end string) ([]CostCenterExpense, error) {
+	var rows []CostCenterExpense
+	err := DB.Where("day >= ? AND day <= ?", start, end).Order("day desc, id desc").Find(&rows).Error
+	return rows, err
+}
+
+func CreateCostCenterExpense(row *CostCenterExpense) error {
+	return DB.Create(row).Error
+}
+
+func DeleteCostCenterExpense(id int) error {
+	result := DB.Delete(&CostCenterExpense{}, id)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+// InstallCostCenterIkunSnapshot freezes the source's daily summaries once.
+func InstallCostCenterIkunSnapshot(rows []CostCenterDaily, now int64) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		states := make([]CostCenterSyncState, 0, 1)
+		if err := tx.Where("key = ?", "ikun2api_snapshot_v1").Find(&states).Error; err != nil {
+			return err
+		}
+		if len(states) > 0 && states[0].Value == "1" {
+			return nil
+		}
+		if err := tx.Where("source = ? AND day > ?", CostCenterSourceIkun2API, "2026-12-14").Delete(&CostCenterDaily{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("source = ? AND user_id = ? AND day >= ? AND day <= ?", CostCenterSourceIkun2API, -1, "2026-09-01", "2026-12-14").Delete(&CostCenterDaily{}).Error; err != nil {
+			return err
+		}
+		if len(rows) > 0 {
+			if err := tx.CreateInBatches(rows, 100).Error; err != nil {
+				return err
+			}
+		}
+		return SetCostCenterSyncState(tx, "ikun2api_snapshot_v1", "1", now)
+	})
+}

@@ -344,6 +344,9 @@ func SetApiRouter(router *gin.Engine) {
 		costCenterRoute.Use(middleware.AdminAuth(), middleware.DisableCache())
 		{
 			costCenterRoute.GET("/overview", controller.GetCostCenterOverview)
+			costCenterRoute.GET("/expenses", controller.ListCostCenterExpenses)
+			costCenterRoute.POST("/expenses", controller.CreateCostCenterExpense)
+			costCenterRoute.DELETE("/expenses/:id", controller.DeleteCostCenterExpense)
 		}
 		logRoute.GET("/self/export", middleware.UserAuth(), controller.ExportUserLogs)
 		logRoute.GET("/self/search", middleware.UserAuth(), middleware.SearchRateLimit(), controller.SearchUserLogs)

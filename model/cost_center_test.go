@@ -1,10 +1,16 @@
 package model
 
 import (
+	"fmt"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
@@ -17,7 +23,7 @@ func newCostCenterTestDB(t *testing.T) *gorm.DB {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, db.AutoMigrate(&CostCenterDaily{}, &CostCenterSyncState{}))
+	require.NoError(t, db.AutoMigrate(&CostCenterDaily{}, &CostCenterSyncState{}, &CostCenterExpense{}))
 
 	prevDB, prevLogDB := DB, LOG_DB
 	DB, LOG_DB = db, db
@@ -147,4 +153,86 @@ func TestScanCostCenterLogsPicksOnlyConsumeLogs(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, 3, rows[0].Id)
+}
+
+func TestCostCenterExpenseCRUDAndFrozenLegacySnapshot(t *testing.T) {
+	db := newCostCenterTestDB(t)
+	expense := CostCenterExpense{Name: "GPU server", Day: "2026-12-15", Amount: 125.5, CreatedAt: 1}
+	require.NoError(t, CreateCostCenterExpense(&expense))
+	require.NotZero(t, expense.Id)
+	rows, err := ListCostCenterExpenses("2026-12-15", "2026-12-15")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "GPU server", rows[0].Name)
+	require.NoError(t, DeleteCostCenterExpense(expense.Id))
+	require.ErrorIs(t, DeleteCostCenterExpense(expense.Id), gorm.ErrRecordNotFound)
+
+	snapshot := []CostCenterDaily{{Source: CostCenterSourceIkun2API, Day: "2026-09-01", UserId: -1, Username: "daily-summary", Revenue: 10, Cost: 4, Requests: 7}}
+	require.NoError(t, db.Create(&CostCenterDaily{Source: CostCenterSourceIkun2API, Day: "2026-12-15", UserId: 4, Username: "stale", Revenue: 90, Cost: 80, Requests: 3}).Error)
+	require.NoError(t, InstallCostCenterIkunSnapshot(snapshot, 2))
+	require.NoError(t, InstallCostCenterIkunSnapshot([]CostCenterDaily{{Source: CostCenterSourceIkun2API, Day: "2026-09-02", UserId: -1, Revenue: 1}}, 3))
+	var frozen []CostCenterDaily
+	require.NoError(t, db.Order("day").Find(&frozen).Error)
+	require.Len(t, frozen, 1)
+	require.Equal(t, "2026-09-01", frozen[0].Day)
+}
+
+func TestCostCenterExpenseStorageDatabaseMatrix(t *testing.T) {
+	for _, dialect := range []string{"sqlite", "mysql", "postgres"} {
+		t.Run(dialect, func(t *testing.T) {
+			var driver gorm.Dialector
+			switch dialect {
+			case "sqlite":
+				driver = sqlite.Open(":memory:")
+			case "mysql":
+				dsn := os.Getenv("TEST_MYSQL_DSN")
+				if dsn == "" {
+					t.Skip("TEST_MYSQL_DSN is not configured")
+				}
+				driver = mysql.Open(dsn)
+			case "postgres":
+				dsn := os.Getenv("TEST_POSTGRES_DSN")
+				if dsn == "" {
+					t.Skip("TEST_POSTGRES_DSN is not configured")
+				}
+				driver = postgres.Open(dsn)
+			}
+			db, err := gorm.Open(driver, &gorm.Config{})
+			require.NoError(t, err)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+			// Create the released schema first, then apply the new expenses table
+			// as an upgrade, matching production AutoMigrate behavior.
+			require.NoError(t, db.AutoMigrate(&CostCenterDaily{}, &CostCenterSyncState{}))
+			require.NoError(t, db.AutoMigrate(&CostCenterExpense{}))
+			require.NoError(t, db.Where("name LIKE ?", "cc-matrix-%").Delete(&CostCenterExpense{}).Error)
+			name := fmt.Sprintf("cc-matrix-%d", time.Now().UnixNano())
+			row := CostCenterExpense{Name: name, Day: "2026-12-15", Amount: 12.345678, CreatedAt: 1}
+			require.NoError(t, db.Create(&row).Error)
+			var loaded CostCenterExpense
+			require.NoError(t, db.First(&loaded, row.Id).Error)
+			assert.InDelta(t, row.Amount, loaded.Amount, 1e-9)
+			require.NoError(t, db.Delete(&loaded).Error)
+		})
+	}
+}
+
+func TestCostCenterIkunSnapshotContainsDailyAdjustments(t *testing.T) {
+	rows := CostCenterIkunSnapshot()
+	require.Len(t, rows, 44)
+	var revenue, cost float64
+	var requests int64
+	for _, row := range rows {
+		require.Equal(t, CostCenterSourceIkun2API, row.Source)
+		require.Equal(t, -1, row.UserId)
+		require.GreaterOrEqual(t, row.Day, "2026-09-01")
+		require.LessOrEqual(t, row.Day, "2026-12-14")
+		revenue += row.Revenue
+		cost += row.Cost
+		requests += row.Requests
+	}
+	assert.InDelta(t, 4822.3494405407, revenue, 1e-8)
+	assert.InDelta(t, 3976.1054418859, cost, 1e-8)
+	assert.Equal(t, int64(230665), requests)
 }

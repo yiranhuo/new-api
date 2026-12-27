@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"errors"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -10,15 +12,18 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type costCenterDayPoint struct {
-	Day      string  `json:"day"`
-	Revenue  float64 `json:"revenue"`
-	Cost     float64 `json:"cost"`
-	Profit   float64 `json:"profit"`
-	Margin   float64 `json:"margin"`
-	Requests int64   `json:"requests"`
+	Day         string  `json:"day"`
+	Revenue     float64 `json:"revenue"`
+	Cost        float64 `json:"cost"`
+	Profit      float64 `json:"profit"`
+	GrossProfit float64 `json:"gross_profit"`
+	Expenses    float64 `json:"expenses"`
+	Margin      float64 `json:"margin"`
+	Requests    int64   `json:"requests"`
 }
 
 type costCenterSourcePoint struct {
@@ -30,28 +35,33 @@ type costCenterSourcePoint struct {
 }
 
 type costCenterDayRow struct {
-	Day      string                  `json:"day"`
-	Revenue  float64                 `json:"revenue"`
-	Cost     float64                 `json:"cost"`
-	Profit   float64                 `json:"profit"`
-	Margin   float64                 `json:"margin"`
-	Requests int64                   `json:"requests"`
-	Sources  []costCenterSourcePoint `json:"sources"`
+	Day         string                  `json:"day"`
+	Revenue     float64                 `json:"revenue"`
+	Cost        float64                 `json:"cost"`
+	Profit      float64                 `json:"profit"`
+	GrossProfit float64                 `json:"gross_profit"`
+	Expenses    float64                 `json:"expenses"`
+	Margin      float64                 `json:"margin"`
+	Requests    int64                   `json:"requests"`
+	Sources     []costCenterSourcePoint `json:"sources"`
 }
 
 type costCenterTotals struct {
-	Revenue  float64 `json:"revenue"`
-	Cost     float64 `json:"cost"`
-	Profit   float64 `json:"profit"`
-	Margin   float64 `json:"margin"`
-	Requests int64   `json:"requests"`
-	Days     int     `json:"days"`
+	GrossProfit float64 `json:"gross_profit"`
+	Expenses    float64 `json:"expenses"`
+	Revenue     float64 `json:"revenue"`
+	Cost        float64 `json:"cost"`
+	Profit      float64 `json:"profit"`
+	Margin      float64 `json:"margin"`
+	Requests    int64   `json:"requests"`
+	Days        int     `json:"days"`
 }
 
 type costCenterMonthPoint struct {
 	Month    string  `json:"month"`
 	Revenue  float64 `json:"revenue"`
 	Cost     float64 `json:"cost"`
+	Expenses float64 `json:"expenses"`
 	Profit   float64 `json:"profit"`
 	Margin   float64 `json:"margin"`
 	Requests int64   `json:"requests"`
@@ -78,10 +88,13 @@ type costCenterSourceMeta struct {
 }
 
 type costCenterMeta struct {
-	LastSyncAt   int64                  `json:"last_sync_at"`
-	BackfillDone bool                   `json:"backfill_done"`
-	LastError    string                 `json:"last_error"`
-	Sources      []costCenterSourceMeta `json:"sources"`
+	LegacyStart           string                 `json:"legacy_start"`
+	LegacyEnd             string                 `json:"legacy_end"`
+	LegacyUserDetailStart string                 `json:"legacy_user_detail_start"`
+	LastSyncAt            int64                  `json:"last_sync_at"`
+	BackfillDone          bool                   `json:"backfill_done"`
+	LastError             string                 `json:"last_error"`
+	Sources               []costCenterSourceMeta `json:"sources"`
 }
 
 func costCenterLocation() *time.Location {
@@ -141,6 +154,12 @@ func GetCostCenterOverview(c *gin.Context) {
 	if start > end {
 		start, end = end, start
 	}
+	startDate, _ := time.ParseInLocation("2006-01-02", start, loc)
+	endDate, _ := time.ParseInLocation("2006-01-02", end, loc)
+	if endDate.After(startDate.AddDate(10, 0, 0)) {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "date range cannot exceed 10 years"})
+		return
+	}
 	rows, err := model.GetCostCenterDailyBetween(start, end)
 	if err != nil {
 		common.ApiError(c, err)
@@ -151,16 +170,22 @@ func GetCostCenterOverview(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	// ikun2api history only counts up to the first day that has data from both
-	// platforms (inclusive). Existing legacy rows stay in the database for the
-	// record, but rows after that day are left out of every statistic below.
-	cutoff := costCenterLegacyCutoff(allRows)
-	rows = excludeLegacyAfter(rows, cutoff)
-	allRows = excludeLegacyAfter(allRows, cutoff)
+	// Legacy data is a fixed snapshot. NewAPI continues to include every daily row.
+	rows = filterCostCenterLegacyRange(rows)
+	allRows = filterCostCenterLegacyRange(allRows)
 	states, _ := model.GetCostCenterSyncStates()
+
+	expenses, err := model.ListCostCenterExpenses(start, end)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	selectedUserDay := strings.TrimSpace(c.Query("user_day"))
+	selectedDayUsers := make(map[string]*costCenterUserPoint)
 
 	// Daily buckets
 	type dayAgg struct {
+		expenses float64
 		revenue  float64
 		cost     float64
 		requests int64
@@ -171,7 +196,7 @@ func GetCostCenterOverview(c *gin.Context) {
 	// platforms share ids such as 1 and 2 but they are different accounts, so
 	// the per-user aggregation must be keyed by source as well.
 	userMap := make(map[string]*costCenterUserPoint)
-	var totalRevenue, totalCost float64
+	var totalRevenue, totalCost, totalExpenses float64
 	var totalRequests int64
 	for _, row := range rows {
 		d, ok := dayMap[row.Day]
@@ -195,6 +220,9 @@ func GetCostCenterOverview(c *gin.Context) {
 		totalCost += row.Cost
 		totalRequests += row.Requests
 
+		if row.UserId < 0 {
+			continue
+		}
 		userKey := row.Source + "|" + strconv.Itoa(row.UserId)
 		u, ok := userMap[userKey]
 		if !ok {
@@ -207,6 +235,25 @@ func GetCostCenterOverview(c *gin.Context) {
 		u.Revenue += row.Revenue
 		u.Cost += row.Cost
 		u.Requests += row.Requests
+		if row.Day == selectedUserDay {
+			dayUser, exists := selectedDayUsers[userKey]
+			if !exists {
+				dayUser = &costCenterUserPoint{UserId: row.UserId, Source: row.Source, Username: row.Username}
+				selectedDayUsers[userKey] = dayUser
+			}
+			dayUser.Revenue += row.Revenue
+			dayUser.Cost += row.Cost
+			dayUser.Requests += row.Requests
+		}
+	}
+
+	for _, expense := range expenses {
+		d := dayMap[expense.Day]
+		if d == nil {
+			d = &dayAgg{sources: make(map[string]*costCenterSourcePoint)}
+			dayMap[expense.Day] = d
+		}
+		d.expenses += expense.Amount
 	}
 
 	// Fill every day in range so the calendar and charts have a continuous axis.
@@ -220,9 +267,12 @@ func GetCostCenterOverview(c *gin.Context) {
 		if agg != nil {
 			row.Revenue = roundUSD(agg.revenue)
 			row.Cost = roundUSD(agg.cost)
-			row.Profit = roundUSD(agg.revenue - agg.cost)
-			row.Margin = costCenterMargin(agg.revenue-agg.cost, agg.revenue)
+			row.GrossProfit = roundUSD(agg.revenue - agg.cost)
+			row.Expenses = roundUSD(agg.expenses)
+			row.Profit = roundUSD(agg.revenue - agg.cost - agg.expenses)
+			row.Margin = costCenterMargin(agg.revenue-agg.cost-agg.expenses, agg.revenue)
 			row.Requests = agg.requests
+			totalExpenses += agg.expenses
 			row.Sources = make([]costCenterSourcePoint, 0, len(agg.sources))
 			for _, s := range agg.sources {
 				row.Sources = append(row.Sources, costCenterSourcePoint{
@@ -241,17 +291,15 @@ func GetCostCenterOverview(c *gin.Context) {
 	}
 
 	profit := totalRevenue - totalCost
-	margin := 0.0
-	if totalRevenue > 0 {
-		margin = profit / totalRevenue * 100
-	}
 	totals := costCenterTotals{
-		Revenue:  roundUSD(totalRevenue),
-		Cost:     roundUSD(totalCost),
-		Profit:   roundUSD(profit),
-		Margin:   round2(margin),
-		Requests: totalRequests,
-		Days:     countActiveDays(dayRows),
+		GrossProfit: roundUSD(totalRevenue - totalCost),
+		Expenses:    roundUSD(totalExpenses),
+		Revenue:     roundUSD(totalRevenue),
+		Cost:        roundUSD(totalCost),
+		Profit:      roundUSD(profit - totalExpenses),
+		Margin:      costCenterMargin(profit-totalExpenses, totalRevenue),
+		Requests:    totalRequests,
+		Days:        countActiveDays(dayRows),
 	}
 
 	users := make([]costCenterUserPoint, 0, len(userMap))
@@ -280,15 +328,16 @@ func GetCostCenterOverview(c *gin.Context) {
 		return users[i].UserId < users[j].UserId
 	})
 
-	// Monthly stats over the full history.
+	// Monthly stats follow the currently selected range.
 	type monthAgg struct {
 		revenue  float64
 		cost     float64
+		expenses float64
 		requests int64
 		days     map[string]struct{}
 	}
 	monthMap := make(map[string]*monthAgg)
-	for _, row := range allRows {
+	for _, row := range rows {
 		if len(row.Day) < 7 {
 			continue
 		}
@@ -303,6 +352,18 @@ func GetCostCenterOverview(c *gin.Context) {
 		m.requests += row.Requests
 		m.days[row.Day] = struct{}{}
 	}
+	for _, expense := range expenses {
+		if len(expense.Day) >= 7 {
+			month := expense.Day[:7]
+			m := monthMap[month]
+			if m == nil {
+				m = &monthAgg{days: make(map[string]struct{})}
+				monthMap[month] = m
+			}
+			m.expenses += expense.Amount
+			m.days[expense.Day] = struct{}{}
+		}
+	}
 	months := make([]string, 0, len(monthMap))
 	for month := range monthMap {
 		months = append(months, month)
@@ -311,11 +372,12 @@ func GetCostCenterOverview(c *gin.Context) {
 	monthly := make([]costCenterMonthPoint, 0, len(months))
 	for _, month := range months {
 		m := monthMap[month]
-		p := m.revenue - m.cost
+		p := m.revenue - m.cost - m.expenses
 		monthly = append(monthly, costCenterMonthPoint{
 			Month:    month,
 			Revenue:  roundUSD(m.revenue),
 			Cost:     roundUSD(m.cost),
+			Expenses: roundUSD(m.expenses),
 			Profit:   roundUSD(p),
 			Margin:   costCenterMargin(p, m.revenue),
 			Requests: m.requests,
@@ -344,7 +406,9 @@ func GetCostCenterOverview(c *gin.Context) {
 			s.last = row.Day
 		}
 		s.days[row.Day] = struct{}{}
-		s.users[row.UserId] = struct{}{}
+		if row.UserId >= 0 {
+			s.users[row.UserId] = struct{}{}
+		}
 	}
 	names := []string{model.CostCenterSourceIkun2API, model.CostCenterSourceNewAPI}
 	sources := make([]costCenterSourceMeta, 0, len(srcMap))
@@ -368,58 +432,37 @@ func GetCostCenterOverview(c *gin.Context) {
 		}
 	}
 	meta := costCenterMeta{
-		LastSyncAt:   lastSync,
-		BackfillDone: states["newapi_backfill_done"] == "1",
-		LastError:    states["newapi_last_error"],
-		Sources:      sources,
+		LegacyStart:           "2026-09-01",
+		LegacyEnd:             "2026-12-14",
+		LegacyUserDetailStart: "2026-09-23",
+		LastSyncAt:            lastSync,
+		BackfillDone:          states["newapi_backfill_done"] == "1",
+		LastError:             states["newapi_last_error"],
+		Sources:               sources,
 	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"start":   start,
-			"end":     end,
-			"days":    dayRows,
-			"totals":  totals,
-			"monthly": monthly,
-			"users":   users,
-			"meta":    meta,
+			"start":              start,
+			"selected_day":       selectedUserDay,
+			"end":                end,
+			"days":               dayRows,
+			"totals":             totals,
+			"monthly":            monthly,
+			"users":              users,
+			"selected_day_users": costCenterUserRows(selectedDayUsers),
+			"expenses":           expenses,
+			"meta":               meta,
 		},
 	})
 }
 
-// costCenterLegacyCutoff returns the earliest day that holds rows from both
-// sources, i.e. the day newapi data started while ikun2api was still feeding.
-// Empty when the two sources never overlap, in which case nothing is dropped.
-func costCenterLegacyCutoff(rows []model.CostCenterDaily) string {
-	legacyDays := make(map[string]bool)
-	newDays := make(map[string]bool)
-	for _, row := range rows {
-		switch row.Source {
-		case model.CostCenterSourceIkun2API:
-			legacyDays[row.Day] = true
-		case model.CostCenterSourceNewAPI:
-			newDays[row.Day] = true
-		}
-	}
-	cutoff := ""
-	for day := range newDays {
-		if legacyDays[day] && (cutoff == "" || day < cutoff) {
-			cutoff = day
-		}
-	}
-	return cutoff
-}
-
-// excludeLegacyAfter drops ikun2api rows that fall strictly after cutoff.
-func excludeLegacyAfter(rows []model.CostCenterDaily, cutoff string) []model.CostCenterDaily {
-	if cutoff == "" {
-		return rows
-	}
+func filterCostCenterLegacyRange(rows []model.CostCenterDaily) []model.CostCenterDaily {
 	kept := make([]model.CostCenterDaily, 0, len(rows))
 	for _, row := range rows {
-		if row.Source == model.CostCenterSourceIkun2API && row.Day > cutoff {
+		if row.Source == model.CostCenterSourceIkun2API && (row.Day < "2026-09-01" || row.Day > "2026-12-14") {
 			continue
 		}
 		kept = append(kept, row)
@@ -427,10 +470,105 @@ func excludeLegacyAfter(rows []model.CostCenterDaily, cutoff string) []model.Cos
 	return kept
 }
 
+func costCenterUserRows(userMap map[string]*costCenterUserPoint) []costCenterUserPoint {
+	users := make([]costCenterUserPoint, 0, len(userMap))
+	for _, u := range userMap {
+		users = append(users, costCenterUserPoint{UserId: u.UserId, Source: u.Source, Username: u.Username, Revenue: roundUSD(u.Revenue), Cost: roundUSD(u.Cost), Profit: roundUSD(u.Revenue - u.Cost), Margin: costCenterMargin(u.Revenue-u.Cost, u.Revenue), Requests: u.Requests})
+	}
+	sort.Slice(users, func(i, j int) bool {
+		if users[i].Revenue != users[j].Revenue {
+			return users[i].Revenue > users[j].Revenue
+		}
+		if users[i].Profit != users[j].Profit {
+			return users[i].Profit > users[j].Profit
+		}
+		return users[i].UserId < users[j].UserId
+	})
+	return users
+}
+
+func ListCostCenterExpenses(c *gin.Context) {
+	start, end := strings.TrimSpace(c.Query("start")), strings.TrimSpace(c.Query("end"))
+	loc := costCenterLocation()
+	if _, err := time.ParseInLocation("2006-01-02", start, loc); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid start date"})
+		return
+	}
+	if _, err := time.ParseInLocation("2006-01-02", end, loc); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid end date"})
+		return
+	}
+	rows, err := model.ListCostCenterExpenses(start, end)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, rows)
+}
+
+type createCostCenterExpenseRequest struct {
+	Name   string  `json:"name"`
+	Day    string  `json:"day"`
+	Amount float64 `json:"amount"`
+	Note   string  `json:"note"`
+}
+
+func CreateCostCenterExpense(c *gin.Context) {
+	var req createCostCenterExpenseRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid expense"})
+		return
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	req.Note = strings.TrimSpace(req.Note)
+	if req.Name == "" || len([]rune(req.Name)) > 100 || len([]rune(req.Note)) > 500 || req.Amount <= 0 || math.IsNaN(req.Amount) || math.IsInf(req.Amount, 0) || req.Amount > 100000000 || math.Round(req.Amount*1e6) != req.Amount*1e6 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid expense"})
+		return
+	}
+	if _, err := time.ParseInLocation("2006-01-02", req.Day, costCenterLocation()); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid expense day"})
+		return
+	}
+	row := model.CostCenterExpense{Name: req.Name, Day: req.Day, Amount: req.Amount, Note: req.Note, CreatedBy: c.GetInt("id"), CreatedAt: time.Now().Unix()}
+	if err := model.CreateCostCenterExpense(&row); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	model.RecordAuditLog(c, model.AuditLog{
+		UserId: c.GetInt("id"), Username: c.GetString("username"), ActorRole: c.GetInt("role"),
+		Category: model.AuditCategoryOperation, Action: "cost_center.expense.create", Success: true,
+		Content: row.Name,
+		Other:   model.AuditOther{Op: &model.AuditOperation{Action: "create", Params: model.AuditFields{"expense_id": row.Id, "day": row.Day, "amount": row.Amount}}},
+	})
+	common.ApiSuccess(c, row)
+}
+
+func DeleteCostCenterExpense(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid expense id"})
+		return
+	}
+	if err := model.DeleteCostCenterExpense(id); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"success": false, "message": "expense not found"})
+			return
+		}
+		common.ApiError(c, err)
+		return
+	}
+	model.RecordAuditLog(c, model.AuditLog{
+		UserId: c.GetInt("id"), Username: c.GetString("username"), ActorRole: c.GetInt("role"),
+		Category: model.AuditCategoryOperation, Action: "cost_center.expense.delete", Success: true,
+		Other: model.AuditOther{Op: &model.AuditOperation{Action: "delete", Params: model.AuditFields{"expense_id": id}}},
+	})
+	common.ApiSuccess(c, nil)
+}
+
 func countActiveDays(rows []costCenterDayRow) int {
 	n := 0
 	for _, row := range rows {
-		if row.Requests > 0 || row.Revenue != 0 || row.Cost != 0 {
+		if row.Requests > 0 || row.Revenue != 0 || row.Cost != 0 || row.Expenses > 0 {
 			n++
 		}
 	}

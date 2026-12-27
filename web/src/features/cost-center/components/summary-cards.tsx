@@ -47,7 +47,7 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       key: 'revenue',
       label: t('Total Revenue'),
       value: formatCurrencyUSD(totals.revenue),
-      hint: t('Total Requests') + ': ' + formatNumber(totals.requests, locale),
+      hint: `${t('Total Requests')}: ${formatNumber(totals.requests, locale)}`,
       icon: Wallet,
       accent: 'text-blue-600 dark:text-blue-400',
       bg: 'bg-blue-500/10',
@@ -65,7 +65,7 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       key: 'profit',
       label: t('Net Profit'),
       value: formatCurrencyUSD(totals.profit),
-      hint: profitPositive ? t('Profitable') : t('Loss'),
+      hint: `${t('Gross profit')}: ${formatCurrencyUSD(totals.gross_profit)}`,
       icon: TrendingUp,
       accent: profitPositive
         ? 'text-foreground'
@@ -73,10 +73,19 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
       bg: profitPositive ? 'bg-foreground/10' : 'bg-rose-500/10',
     },
     {
+      key: 'expenses',
+      label: t('Extra expenses'),
+      value: formatCurrencyUSD(totals.expenses),
+      hint: t('Deducted from gross profit'),
+      icon: Receipt,
+      accent: 'text-amber-600 dark:text-amber-400',
+      bg: 'bg-amber-500/10',
+    },
+    {
       key: 'margin',
       label: t('Profit Margin'),
-      value: (profitPositive ? '' : '-') + percent.format(Math.abs(totals.margin)) + '%',
-      hint: t('Active Days') + ': ' + formatNumber(totals.days, locale),
+      value: `${profitPositive ? '' : '-'}${percent.format(Math.abs(totals.margin))}%`,
+      hint: `${t('Active Days')}: ${formatNumber(totals.days, locale)}`,
       icon: Coins,
       accent: 'text-foreground',
       bg: 'bg-foreground/10',
@@ -84,7 +93,7 @@ export function SummaryCards({ totals }: SummaryCardsProps) {
   ]
 
   return (
-    <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4'>
+    <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5'>
       {cards.map((card) => (
         <Card key={card.key} size='sm' className='relative'>
           <CardContent className='flex items-start justify-between gap-3 px-4'>

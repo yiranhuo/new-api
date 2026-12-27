@@ -46,18 +46,36 @@ import type {
   CostCenterUserPoint,
 } from '../types'
 
-export function UsersTable({ users }: { users: CostCenterUserPoint[] }) {
+export function UsersTable({
+  users,
+  title,
+  sortBy = 'revenue',
+}: {
+  users: CostCenterUserPoint[]
+  title?: string
+  sortBy?: 'revenue' | 'profit'
+}) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  const maxRevenue = Math.max(1e-9, ...users.map((u) => u.revenue))
-  const sorted = useMemo(() => users, [users])
+  const maxRevenue = Math.max(1e-9, ...users.map((u) => Math.max(0, u.revenue)))
+  const sorted = useMemo(
+    () =>
+      [...users].sort((a, b) =>
+        sortBy === 'revenue'
+          ? b.revenue - a.revenue || b.profit - a.profit
+          : b.profit - a.profit || b.revenue - a.revenue
+      ),
+    [users, sortBy]
+  )
 
   return (
     <Card className='min-w-0'>
       <CardHeader>
-        <CardTitle>{t('User Breakdown')}</CardTitle>
+        <CardTitle>{title ?? t('User Breakdown')}</CardTitle>
         <CardDescription>
-          {t('Consumption and profit by user for the selected period')}
+          {sortBy === 'profit'
+            ? t('Ranked by gross profit before extra expenses')
+            : t('Consumption ranked by total revenue')}
         </CardDescription>
       </CardHeader>
       <CardContent className='overflow-x-auto px-0'>
@@ -67,7 +85,7 @@ export function UsersTable({ users }: { users: CostCenterUserPoint[] }) {
               <TableHead className='pl-4'>{t('User')}</TableHead>
               <TableHead>{t('Revenue')}</TableHead>
               <TableHead>{t('Cost')}</TableHead>
-              <TableHead>{t('Profit')}</TableHead>
+              <TableHead>{t('Gross profit')}</TableHead>
               <TableHead>{t('Margin')}</TableHead>
               <TableHead className='pr-4 text-right'>{t('Requests')}</TableHead>
             </TableRow>
@@ -93,7 +111,9 @@ export function UsersTable({ users }: { users: CostCenterUserPoint[] }) {
                     className='mt-1 h-1.5 w-24'
                   />
                 </TableCell>
-                <TableCell className='tabular-nums'>{formatCurrencyUSD(u.cost)}</TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatCurrencyUSD(u.cost)}
+                </TableCell>
                 <TableCell
                   className={cn(
                     'font-medium tabular-nums',
@@ -114,7 +134,10 @@ export function UsersTable({ users }: { users: CostCenterUserPoint[] }) {
             ))}
             {sorted.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className='text-muted-foreground py-8 text-center'>
+                <TableCell
+                  colSpan={6}
+                  className='text-muted-foreground py-8 text-center'
+                >
                   {t('No data for this period')}
                 </TableCell>
               </TableRow>
@@ -134,7 +157,9 @@ export function MonthlyTable({ months }: { months: CostCenterMonthPoint[] }) {
     <Card className='min-w-0'>
       <CardHeader>
         <CardTitle>{t('Monthly Statistics')}</CardTitle>
-        <CardDescription>{t('All-time monthly summary')}</CardDescription>
+        <CardDescription>
+          {t('Monthly summary for the selected period')}
+        </CardDescription>
       </CardHeader>
       <CardContent className='overflow-x-auto px-0'>
         <Table>
@@ -143,7 +168,8 @@ export function MonthlyTable({ months }: { months: CostCenterMonthPoint[] }) {
               <TableHead className='pl-4'>{t('Month')}</TableHead>
               <TableHead>{t('Revenue')}</TableHead>
               <TableHead>{t('Cost')}</TableHead>
-              <TableHead>{t('Profit')}</TableHead>
+              <TableHead>{t('Extra expenses')}</TableHead>
+              <TableHead>{t('Net Profit')}</TableHead>
               <TableHead>{t('Margin')}</TableHead>
               <TableHead>{t('Active Days')}</TableHead>
               <TableHead className='pr-4 text-right'>{t('Requests')}</TableHead>
@@ -153,8 +179,15 @@ export function MonthlyTable({ months }: { months: CostCenterMonthPoint[] }) {
             {rows.map((m) => (
               <TableRow key={m.month}>
                 <TableCell className='pl-4 font-medium'>{m.month}</TableCell>
-                <TableCell className='tabular-nums'>{formatCurrencyUSD(m.revenue)}</TableCell>
-                <TableCell className='tabular-nums'>{formatCurrencyUSD(m.cost)}</TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatCurrencyUSD(m.revenue)}
+                </TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatCurrencyUSD(m.cost)}
+                </TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatCurrencyUSD(m.expenses)}
+                </TableCell>
                 <TableCell
                   className={cn(
                     'font-medium tabular-nums',
@@ -165,8 +198,12 @@ export function MonthlyTable({ months }: { months: CostCenterMonthPoint[] }) {
                 >
                   {formatCurrencyUSD(m.profit)}
                 </TableCell>
-                <TableCell className='tabular-nums'>{formatNumber(m.margin, locale)}%</TableCell>
-                <TableCell className='tabular-nums'>{formatNumber(m.days, locale)}</TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatNumber(m.margin, locale)}%
+                </TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatNumber(m.days, locale)}
+                </TableCell>
                 <TableCell className='pr-4 text-right tabular-nums'>
                   {formatNumber(m.requests, locale)}
                 </TableCell>
@@ -174,7 +211,10 @@ export function MonthlyTable({ months }: { months: CostCenterMonthPoint[] }) {
             ))}
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className='text-muted-foreground py-8 text-center'>
+                <TableCell
+                  colSpan={8}
+                  className='text-muted-foreground py-8 text-center'
+                >
                   {t('No data')}
                 </TableCell>
               </TableRow>
@@ -194,11 +234,7 @@ function SourceBadge({ source }: { source: string }) {
   )
 }
 
-export function DayDetailCard({
-  day,
-}: {
-  day: CostCenterDayRow | undefined
-}) {
+export function DayDetailCard({ day }: { day: CostCenterDayRow | undefined }) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   if (!day) {
@@ -223,8 +259,11 @@ export function DayDetailCard({
         </CardTitle>
         <CardDescription>
           {t('Revenue')}: {formatCurrencyUSD(day.revenue)} · {t('Cost')}:{' '}
-          {formatCurrencyUSD(day.cost)} · {t('Profit')}: {formatCurrencyUSD(day.profit)}{' '}
-          · {t('Margin')}: {formatNumber(day.margin, locale)}% · {t('Requests')}:{' '}
+          {formatCurrencyUSD(day.cost)} · {t('Gross profit')}:{' '}
+          {formatCurrencyUSD(day.gross_profit)} · {t('Extra expenses')}:{' '}
+          {formatCurrencyUSD(day.expenses)} · {t('Net profit')}:{' '}
+          {formatCurrencyUSD(day.profit)} · {t('Margin')}:{' '}
+          {formatNumber(day.margin, locale)}% · {t('Requests')}:{' '}
           {formatNumber(day.requests, locale)}
         </CardDescription>
       </CardHeader>
@@ -235,7 +274,7 @@ export function DayDetailCard({
               <TableHead className='pl-4'>{t('Source')}</TableHead>
               <TableHead>{t('Revenue')}</TableHead>
               <TableHead>{t('Cost')}</TableHead>
-              <TableHead>{t('Profit')}</TableHead>
+              <TableHead>{t('Gross profit')}</TableHead>
               <TableHead className='pr-4 text-right'>{t('Requests')}</TableHead>
             </TableRow>
           </TableHeader>
@@ -245,9 +284,15 @@ export function DayDetailCard({
                 <TableCell className='pl-4'>
                   <SourceBadge source={s.source} />
                 </TableCell>
-                <TableCell className='tabular-nums'>{formatCurrencyUSD(s.revenue)}</TableCell>
-                <TableCell className='tabular-nums'>{formatCurrencyUSD(s.cost)}</TableCell>
-                <TableCell className='tabular-nums'>{formatCurrencyUSD(s.profit)}</TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatCurrencyUSD(s.revenue)}
+                </TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatCurrencyUSD(s.cost)}
+                </TableCell>
+                <TableCell className='tabular-nums'>
+                  {formatCurrencyUSD(s.profit)}
+                </TableCell>
                 <TableCell className='pr-4 text-right tabular-nums'>
                   {formatNumber(s.requests, locale)}
                 </TableCell>
@@ -255,7 +300,10 @@ export function DayDetailCard({
             ))}
             {day.sources.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className='text-muted-foreground py-6 text-center'>
+                <TableCell
+                  colSpan={5}
+                  className='text-muted-foreground py-6 text-center'
+                >
                   {t('No data')}
                 </TableCell>
               </TableRow>
