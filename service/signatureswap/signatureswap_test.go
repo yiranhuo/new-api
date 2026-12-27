@@ -225,20 +225,22 @@ func TestPromptSourceUser(t *testing.T) {
 	}}
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
 	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
-	assert.Equal(t, longText, lastPrompt, "user mode must mint from the last user message")
-	assert.Equal(t, []string{"user", "assistant", "user"}, mintedRoles, "recent conversation is sent with the last user message")
+	assert.Equal(t, []string{"user"}, mintedRoles, "the mint request is a single user message")
+	assert.Contains(t, lastPrompt, "User: first")
+	assert.Contains(t, lastPrompt, "Assistant: ok")
+	assert.True(t, strings.HasSuffix(lastPrompt, "User: "+longText), "user mode must end with the last user message")
 
 	// The context budget bounds how many earlier messages are replayed.
 	settings.ContextTokens = 1
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
 	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
-	assert.Equal(t, longText, lastPrompt)
-	assert.Equal(t, []string{"user"}, mintedRoles, "a tiny context budget leaves only the last user message")
+	assert.Equal(t, longText, lastPrompt, "a tiny context budget leaves only the last user message")
+	assert.Equal(t, []string{"user"}, mintedRoles)
 
 	settings.ContextTokens = 0
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
 	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
-	assert.Equal(t, []string{"user", "assistant", "user"}, mintedRoles, "zero context uses the 2048 default")
+	assert.Contains(t, lastPrompt, "Assistant: ok", "zero context uses the 2048 default")
 
 	// A short user message is still sent to the source as-is.
 	short := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
@@ -264,6 +266,7 @@ func TestPromptSourceUser(t *testing.T) {
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, short, false)
 	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
 	assert.NotEqual(t, "hi", lastPrompt)
+	assert.Equal(t, []string{"user"}, mintedRoles)
 }
 
 func TestPromptSourceValidation(t *testing.T) {

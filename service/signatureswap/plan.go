@@ -16,12 +16,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// promptMessage is one turn of the conversation sent to a mint source.
-type promptMessage struct {
-	Role    string
-	Content string
-}
-
 // planContextKey stores the per-request SignatureSwap Plan in the gin context.
 const planContextKey constant.ContextKey = "signature_swap_plan"
 
@@ -33,14 +27,12 @@ type Plan struct {
 	Settings  *dto.SignatureSwapSettings
 	Tier      tierSpec
 
-	// prompt is the text the mint request sends when PromptSource is "user".
-	// Empty means mintFromSource falls back to Tier.prompt.
+	// prompt is the single user message the mint request sends when
+	// PromptSource is "user": the last user message, prefixed with recent
+	// conversation when ContextTokens allows. Empty means mintFromSource falls
+	// back to Tier.prompt.
 	prompt         string
 	promptFromUser bool
-	// promptMessages is the user-mode conversation sent to the mint source:
-	// recent context turns followed by the last user message. Empty means the
-	// mint request sends prompt alone.
-	promptMessages []promptMessage
 
 	eligible bool
 	// swappedAny records that at least one signature in this request was
@@ -84,7 +76,7 @@ func Prepare(c *gin.Context, channelID int, requestModel string, settings *dto.S
 		case text != "":
 			plan.prompt = text
 			plan.promptFromUser = true
-			plan.promptMessages, plan.Tier = userPromptMessages(request, requestModel, text, userTokens, settings, tiers)
+			plan.prompt, plan.Tier = userPromptText(request, requestModel, text, userTokens, settings, tiers)
 		}
 	}
 
@@ -123,19 +115,20 @@ func lastUserText(request *dto.ClaudeRequest) string {
 	return ""
 }
 
-// userPromptMessages builds the conversation sent to the mint source in user
-// mode: as many earlier turns as fit in the context token budget, followed by
-// the last user message. It returns the resolved tier for the combined size.
-// Only whole messages with text content are included; a turn that does not fit
-// stops the tail so the context stays contiguous.
-func userPromptMessages(request *dto.ClaudeRequest, modelName, text string, userTokens int, settings *dto.SignatureSwapSettings, tiers []tierSpec) ([]promptMessage, tierSpec) {
-	messages := []promptMessage{{Role: "user", Content: text}}
+// userPromptText builds the single user message sent to a mint source in user
+// mode: as many earlier turns as fit in the context token budget, flattened
+// into one text prompt in front of the last user message. Mint sources answer
+// a single user message only (a multi-message array is rejected), so the
+// conversation is rendered as a transcript. Only whole messages with text
+// content are included; a turn that does not fit stops the tail so the context
+// stays contiguous. It returns the resolved tier for the combined size.
+func userPromptText(request *dto.ClaudeRequest, modelName, text string, userTokens int, settings *dto.SignatureSwapSettings, tiers []tierSpec) (string, tierSpec) {
 	budget := settingContextTokens(settings)
 	if remaining := settingMaxUserPromptTokens(settings) - userTokens; budget > remaining {
 		budget = remaining
 	}
 	if budget <= 0 || request == nil {
-		return messages, resolveTier(tiers, userTokens)
+		return text, resolveTier(tiers, userTokens)
 	}
 	lastUserIndex := -1
 	for i := len(request.Messages) - 1; i >= 0; i-- {
@@ -144,7 +137,7 @@ func userPromptMessages(request *dto.ClaudeRequest, modelName, text string, user
 			break
 		}
 	}
-	context := make([]promptMessage, 0)
+	context := make([]dto.ClaudeMessage, 0)
 	used := 0
 	for i := lastUserIndex - 1; i >= 0; i-- {
 		content := strings.TrimSpace(request.Messages[i].GetStringContent())
@@ -156,17 +149,30 @@ func userPromptMessages(request *dto.ClaudeRequest, modelName, text string, user
 			break
 		}
 		used += tokens
-		context = append(context, promptMessage{Role: request.Messages[i].Role, Content: content})
+		context = append(context, dto.ClaudeMessage{Role: request.Messages[i].Role, Content: content})
 	}
 	slices.Reverse(context)
 	for len(context) > 0 && context[0].Role != "user" {
-		used -= tokenkit.Estimate(modelName, context[0].Content)
+		used -= tokenkit.Estimate(modelName, context[0].GetStringContent())
 		context = context[1:]
 	}
 	if len(context) == 0 {
-		return messages, resolveTier(tiers, userTokens)
+		return text, resolveTier(tiers, userTokens)
 	}
-	return append(context, messages...), resolveTier(tiers, userTokens+used)
+	var prompt strings.Builder
+	prompt.WriteString("The following is part of an ongoing conversation. Respond to the last user message.")
+	for _, message := range context {
+		prompt.WriteString("\n\n")
+		if message.Role == "user" {
+			prompt.WriteString("User: ")
+		} else {
+			prompt.WriteString("Assistant: ")
+		}
+		prompt.WriteString(message.GetStringContent())
+	}
+	prompt.WriteString("\n\nUser: ")
+	prompt.WriteString(text)
+	return prompt.String(), resolveTier(tiers, userTokens+used)
 }
 
 func estimateTokensFor(estimate int, request *dto.ClaudeRequest, modelName string) int {
