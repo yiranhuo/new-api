@@ -1,19 +1,35 @@
 package signatureswap
 
 import (
+	"errors"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/gin-gonic/gin"
 )
 
+// mintOutcome is the result of one mint attempt batch.
+type mintOutcome int
+
+const (
+	// mintFailed means every attempted source failed for a real reason
+	// (network, HTTP error, timeout, invalid response).
+	mintFailed mintOutcome = iota
+	mintSucceeded
+	// mintNoSignature means at least one source answered successfully but did
+	// not produce a thinking signature (short prompts on some sources), and no
+	// source produced one. This is not treated as a source failure.
+	mintNoSignature
+)
+
 // mintWithFallback tries the configured signature sources in priority order
 // (weighted random within the same priority), skipping sources that are
 // cooling down after failures. It makes at most MaxMintAttempts attempts.
-// On total failure it records one failed user request and returns ok=false.
-func mintWithFallback(plan *Plan, countRequestFailure bool) (signature string, sourceKey string, ok bool) {
+// On total failure it records one failed user request; a source that answered
+// without any signature is not a failure.
+func mintWithFallback(plan *Plan, countRequestFailure bool) (signature string, sourceKey string, outcome mintOutcome) {
 	if plan == nil || plan.Settings == nil || len(plan.Settings.Sources) == 0 {
-		return "", "", false
+		return "", "", mintFailed
 	}
 	attempts := settingMaxMintAttempts(plan.Settings)
 	if attempts <= 0 {
@@ -21,6 +37,7 @@ func mintWithFallback(plan *Plan, countRequestFailure bool) (signature string, s
 	}
 	ordered := orderedSources(plan.Settings.Sources)
 	tried := 0
+	sawNoSignature := false
 	for _, idx := range ordered {
 		if tried >= attempts {
 			break
@@ -33,18 +50,41 @@ func mintWithFallback(plan *Plan, countRequestFailure bool) (signature string, s
 		tried++
 		sig, err := mintFromSource(plan, source)
 		if err != nil {
+			if errors.Is(err, errNoSignatureInMintResponse) {
+				states.recordSourceSuccess(plan.ChannelID, key)
+				sawNoSignature = true
+				continue
+			}
 			common.SysError(common.LogText("signature swap: channel %d source %s mint failed: %s", plan.ChannelID, key, err.Error()))
 			states.recordSourceFailure(plan.ChannelID, key, settingSourceFailureThreshold(plan.Settings), settingSourceCooldownSeconds(plan.Settings))
 			continue
 		}
 		states.recordSourceSuccess(plan.ChannelID, key)
-		return sig, key, true
+		return sig, key, mintSucceeded
+	}
+	if sawNoSignature {
+		return "", "", mintNoSignature
 	}
 	if countRequestFailure {
 		recordSwapFailure(plan)
 	}
-	return "", "", false
+	return "", "", mintFailed
 }
+
+// SwapOutcome is the decision for one upstream thinking signature after the
+// swap attempt.
+type SwapOutcome int
+
+const (
+	// SwapOutcomeOriginal keeps the original upstream signature.
+	SwapOutcomeOriginal SwapOutcome = iota
+	// SwapOutcomeSwapped replaced the signature with one minted by a source.
+	SwapOutcomeSwapped
+	// SwapOutcomeDropThinking means the source produced no signature for a
+	// user-prompt mint (short prompt): the thinking block must be removed so
+	// the response looks like the source's own answer would.
+	SwapOutcomeDropThinking
+)
 
 // SwapSignature turns the original upstream thinking signature (S1) into a
 // signature minted by a configured source (S2). It is called for each
@@ -52,9 +92,19 @@ func mintWithFallback(plan *Plan, countRequestFailure bool) (signature string, s
 // empty or every mint attempt fails, the original signature is returned and
 // the request continues untouched.
 func SwapSignature(c *gin.Context, original string) string {
+	signature, _ := SwapSignatureOutcome(c, original)
+	return signature
+}
+
+// SwapSignatureOutcome swaps one signature and reports what the response should
+// do with its thinking block. It returns SwapOutcomeDropThinking only for a
+// user-prompt mint whose source answered without producing any thinking
+// signature: the thinking block is then removed so the reply looks like the
+// source's own answer. Other outcomes keep or replace the original signature.
+func SwapSignatureOutcome(c *gin.Context, original string) (string, SwapOutcome) {
 	plan := getPlan(c)
 	if plan == nil || !plan.eligible || original == "" {
-		return original
+		return original, SwapOutcomeOriginal
 	}
 
 	if !plan.promptFromUser {
@@ -62,20 +112,33 @@ func SwapSignature(c *gin.Context, original string) string {
 			recordSwapSuccess(plan)
 			saveMapping(plan, sig, original)
 			maybeRefillPool(plan)
-			return sig
+			return sig, SwapOutcomeSwapped
 		}
 	}
 
-	sig, _, ok := mintWithFallback(plan, true)
-	if !ok {
-		return original
+	sig, _, outcome := mintWithFallback(plan, true)
+	switch outcome {
+	case mintSucceeded:
+		recordSwapSuccess(plan)
+		saveMapping(plan, sig, original)
+		if !plan.promptFromUser {
+			maybeRefillPool(plan)
+		}
+		return sig, SwapOutcomeSwapped
+	case mintNoSignature:
+		if plan.promptFromUser {
+			return original, SwapOutcomeDropThinking
+		}
 	}
-	recordSwapSuccess(plan)
-	saveMapping(plan, sig, original)
-	if !plan.promptFromUser {
-		maybeRefillPool(plan)
-	}
-	return sig
+	return original, SwapOutcomeOriginal
+}
+
+// ShouldDropThinkingOnMissingSignature reports whether this request's swap is
+// active for a user-prompt mint. Only then does a source that answers without
+// any thinking signature remove the upstream thinking block from the reply.
+func ShouldDropThinkingOnMissingSignature(c *gin.Context) bool {
+	plan := getPlan(c)
+	return plan != nil && plan.eligible && plan.promptFromUser
 }
 
 func saveMapping(plan *Plan, swapped, original string) {

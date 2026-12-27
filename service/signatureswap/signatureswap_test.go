@@ -190,15 +190,21 @@ func TestPromptSourceUser(t *testing.T) {
 	c, _ := newSignatureSwapTestContext(t)
 
 	var lastPrompt string
+	var mintedRoles []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Messages []struct {
+				Role    string `json:"role"`
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-		require.Len(t, body.Messages, 1)
-		lastPrompt = body.Messages[0].Content
+		require.NotEmpty(t, body.Messages)
+		lastPrompt = body.Messages[len(body.Messages)-1].Content
+		mintedRoles = nil
+		for _, message := range body.Messages {
+			mintedRoles = append(mintedRoles, message.Role)
+		}
 		_, _ = w.Write([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"minted-signature\"}}\n\n"))
 	}))
 	defer server.Close()
@@ -220,12 +226,26 @@ func TestPromptSourceUser(t *testing.T) {
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
 	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
 	assert.Equal(t, longText, lastPrompt, "user mode must mint from the last user message")
+	assert.Equal(t, []string{"user", "assistant", "user"}, mintedRoles, "recent conversation is sent with the last user message")
+
+	// The context budget bounds how many earlier messages are replayed.
+	settings.ContextTokens = 1
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
+	assert.Equal(t, longText, lastPrompt)
+	assert.Equal(t, []string{"user"}, mintedRoles, "a tiny context budget leaves only the last user message")
+
+	settings.ContextTokens = 0
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
+	assert.Equal(t, []string{"user", "assistant", "user"}, mintedRoles, "zero context uses the 2048 default")
 
 	// A short user message is still sent to the source as-is.
 	short := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
 	Prepare(c, 7, "claude-opus-4-8", settings, 100, short, false)
 	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
 	assert.Equal(t, "hi", lastPrompt, "a short user message must still be sent as the mint prompt")
+	assert.Equal(t, []string{"user"}, mintedRoles)
 
 	// Oversized: not eligible, the original signature is returned untouched.
 	settings.MaxUserPromptTokens = 10
@@ -279,4 +299,62 @@ func TestMintFailureFallsBackAndOpensCircuit(t *testing.T) {
 	plan := getPlan(c)
 	require.NotNil(t, plan)
 	assert.False(t, plan.eligible)
+}
+
+func TestNoSignatureDropsThinkingOnlyForUserPrompt(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n"))
+		_, _ = w.Write([]byte("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"))
+	}))
+	defer server.Close()
+
+	newSource := func(t *testing.T) *model.Channel {
+		baseURL := server.URL
+		channel := &model.Channel{Name: "no-signature-source", Type: 14, Key: "test-key", Status: common.ChannelStatusEnabled, BaseURL: &baseURL}
+		require.NoError(t, model.DB.Create(channel).Error)
+		return channel
+	}
+
+	t.Run("user prompt drops thinking", func(t *testing.T) {
+		c, _ := newSignatureSwapTestContext(t)
+		channel := newSource(t)
+		settings := &dto.SignatureSwapSettings{Enabled: true, PromptSource: "user", Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id}}}
+		request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
+		Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+		require.True(t, ShouldDropThinkingOnMissingSignature(c))
+
+		sig, outcome := SwapSignatureOutcome(c, "original-signature")
+		assert.Equal(t, "original-signature", sig)
+		assert.Equal(t, SwapOutcomeDropThinking, outcome)
+		assert.False(t, states.isCircuitOpen(7), "a source that answers without a signature is not a failure")
+	})
+
+	t.Run("math prompt keeps the original signature", func(t *testing.T) {
+		c, _ := newSignatureSwapTestContext(t)
+		channel := newSource(t)
+		settings := &dto.SignatureSwapSettings{Enabled: true, PromptSource: "math", Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id}}}
+		request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
+		Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+		require.False(t, ShouldDropThinkingOnMissingSignature(c))
+
+		sig, outcome := SwapSignatureOutcome(c, "original-signature")
+		assert.Equal(t, "original-signature", sig)
+		assert.Equal(t, SwapOutcomeOriginal, outcome)
+	})
+
+	t.Run("real failures keep the original signature", func(t *testing.T) {
+		c, _ := newSignatureSwapTestContext(t)
+		baseURL := "http://127.0.0.1:1"
+		channel := &model.Channel{Name: "failing-source", Type: 14, Key: "test-key", Status: common.ChannelStatusEnabled, BaseURL: &baseURL}
+		require.NoError(t, model.DB.Create(channel).Error)
+		settings := &dto.SignatureSwapSettings{Enabled: true, PromptSource: "user", Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id}}}
+		request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
+		Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+
+		sig, outcome := SwapSignatureOutcome(c, "original-signature")
+		assert.Equal(t, "original-signature", sig)
+		assert.Equal(t, SwapOutcomeOriginal, outcome)
+	})
 }

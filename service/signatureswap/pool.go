@@ -93,8 +93,8 @@ func refillPool(plan *Plan, key string, size int) {
 		if count >= size || plan.Settings == nil {
 			return
 		}
-		sig, sourceKey, ok := mintWithFallback(plan, false)
-		if !ok {
+		sig, sourceKey, outcome := mintWithFallback(plan, false)
+		if outcome != mintSucceeded {
 			return
 		}
 		expiresAt := time.Now().Unix() + int64(settingPoolTTLSeconds(plan.Settings))

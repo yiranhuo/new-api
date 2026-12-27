@@ -37,6 +37,10 @@ type SignatureSwapSettings struct {
 	// PromptSource is "user". Default 100000. An oversized message falls back
 	// to the original signature.
 	MaxUserPromptTokens int `json:"max_user_prompt_tokens,omitempty"`
+	// ContextTokens bounds how many tokens of the conversation just before
+	// the last user message are sent with it (PromptSource "user" only).
+	// Default 2048. Zero uses the default.
+	ContextTokens int `json:"context_tokens,omitempty"`
 	// MappingTTLSeconds is how long the S2 -> S1 mapping is kept. Default 7d.
 	MappingTTLSeconds int `json:"mapping_ttl_seconds,omitempty"`
 	// PoolSize is the number of pre-minted signatures kept ready per tier.
@@ -116,6 +120,9 @@ func (s *SignatureSwapSettings) Validate() error {
 	}
 	if s.MaxUserPromptTokens < 0 {
 		return fmt.Errorf("signature_swap: max_user_prompt_tokens must be >= 0")
+	}
+	if s.ContextTokens < 0 {
+		return fmt.Errorf("signature_swap: context_tokens must be >= 0")
 	}
 	if s.SourceFailureThreshold < 0 || s.SourceCooldownSeconds < 0 {
 		return fmt.Errorf("signature_swap: source_failure_threshold/source_cooldown_seconds must be >= 0")

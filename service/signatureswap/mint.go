@@ -71,14 +71,21 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 		prompt = pickBuiltinPrompt(plan.Tier.maxInputTokens)
 	}
 
+	messages := make([]map[string]any, 0, max(len(plan.promptMessages), 1))
+	if len(plan.promptMessages) > 0 {
+		for _, message := range plan.promptMessages {
+			messages = append(messages, map[string]any{"role": message.Role, "content": message.Content})
+		}
+	} else {
+		messages = append(messages, map[string]any{"role": "user", "content": prompt})
+	}
+
 	payload := map[string]any{
 		"model":      modelName,
 		"max_tokens": maxTokens,
 		"thinking":   thinking,
-		"messages": []map[string]any{
-			{"role": "user", "content": prompt},
-		},
-		"stream": true,
+		"messages":   messages,
+		"stream":     true,
 	}
 	body, err := common.Marshal(payload)
 	if err != nil {
