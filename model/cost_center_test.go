@@ -12,6 +12,7 @@ import (
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // newCostCenterTestDB opens an in-memory SQLite database with the cost center
@@ -170,10 +171,11 @@ func TestCostCenterExpenseCRUDAndFrozenLegacySnapshot(t *testing.T) {
 	snapshot := []CostCenterDaily{{Source: CostCenterSourceIkun2API, Day: "2026-09-01", UserId: -1, Username: "daily-summary", Revenue: 10, Cost: 4, Requests: 7}}
 	require.NoError(t, db.Create(&CostCenterDaily{Source: CostCenterSourceIkun2API, Day: "2026-12-15", UserId: 4, Username: "stale", Revenue: 90, Cost: 80, Requests: 3}).Error)
 	require.NoError(t, InstallCostCenterIkunSnapshot(snapshot, 2))
-	require.NoError(t, InstallCostCenterIkunSnapshot([]CostCenterDaily{{Source: CostCenterSourceIkun2API, Day: "2026-09-02", UserId: -1, Revenue: 1}}, 3))
+	require.NoError(t, db.Create(&CostCenterDaily{Source: CostCenterSourceIkun2API, Day: "2026-12-16", UserId: 6, Username: "stale-again", Revenue: 20, Cost: 10, Requests: 2}).Error)
+	require.NoError(t, InstallCostCenterIkunSnapshot(snapshot, 3))
 	var frozen []CostCenterDaily
 	require.NoError(t, db.Order("day").Find(&frozen).Error)
-	require.Len(t, frozen, 2)
+	require.Len(t, frozen, 1)
 	require.Equal(t, "2026-09-01", frozen[0].Day)
 }
 
@@ -206,6 +208,28 @@ func TestCostCenterExpenseStorageDatabaseMatrix(t *testing.T) {
 			// as an upgrade, matching production AutoMigrate behavior.
 			require.NoError(t, db.AutoMigrate(&CostCenterDaily{}, &CostCenterSyncState{}))
 			require.NoError(t, db.AutoMigrate(&CostCenterExpense{}))
+			previousDB := DB
+			DB = db
+			t.Cleanup(func() { DB = previousDB })
+			require.NoError(t, db.Where("source = ?", CostCenterSourceIkun2API).Delete(&CostCenterDaily{}).Error)
+			require.NoError(t, db.Where(clause.Eq{Column: clause.Column{Name: "key"}, Value: "ikun2api_snapshot_v1"}).Delete(&CostCenterSyncState{}).Error)
+			require.NoError(t, db.Create(&CostCenterDaily{Source: CostCenterSourceIkun2API, Day: "2026-09-01", UserId: 5, Revenue: 4, Cost: 2, Requests: 3}).Error)
+			snapshot := []CostCenterDaily{{Source: CostCenterSourceIkun2API, Day: "2026-09-01", UserId: -1, Revenue: 10, Cost: 4, Requests: 7}}
+			require.NoError(t, InstallCostCenterIkunSnapshot(snapshot, 1))
+			require.NoError(t, db.Create(&CostCenterDaily{Source: CostCenterSourceIkun2API, Day: "2026-12-16", UserId: 6, Revenue: 20, Cost: 10, Requests: 2}).Error)
+			require.NoError(t, InstallCostCenterIkunSnapshot(snapshot, 2))
+			var totals struct {
+				Revenue  float64
+				Cost     float64
+				Requests int64
+			}
+			require.NoError(t, db.Model(&CostCenterDaily{}).Select("COALESCE(SUM(revenue),0) AS revenue, COALESCE(SUM(cost),0) AS cost, COALESCE(SUM(requests),0) AS requests").Where("source = ? AND day BETWEEN ? AND ?", CostCenterSourceIkun2API, "2026-09-01", "2026-12-14").Scan(&totals).Error)
+			assert.InDelta(t, 10, totals.Revenue, 1e-9)
+			assert.InDelta(t, 4, totals.Cost, 1e-9)
+			require.Equal(t, int64(7), totals.Requests)
+			var futureRows int64
+			require.NoError(t, db.Model(&CostCenterDaily{}).Where("source = ? AND day > ?", CostCenterSourceIkun2API, "2026-12-14").Count(&futureRows).Error)
+			require.Zero(t, futureRows)
 			require.NoError(t, db.Where("name LIKE ?", "cc-matrix-%").Delete(&CostCenterExpense{}).Error)
 			name := fmt.Sprintf("cc-matrix-%d", time.Now().UnixNano())
 			row := CostCenterExpense{Name: name, Day: "2026-12-15", Amount: 12.345678, CreatedAt: 1}

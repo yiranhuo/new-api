@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"math"
 	"strconv"
 	"time"
 
@@ -250,11 +251,33 @@ func DeleteCostCenterExpense(id int) error {
 func InstallCostCenterIkunSnapshot(rows []CostCenterDaily, now int64) error {
 	return DB.Transaction(func(tx *gorm.DB) error {
 		states := make([]CostCenterSyncState, 0, 1)
-		if err := tx.Where("key = ?", "ikun2api_snapshot_v1").Find(&states).Error; err != nil {
+		if err := tx.Where(clause.Eq{Column: clause.Column{Name: "key"}, Value: "ikun2api_snapshot_v1"}).Find(&states).Error; err != nil {
 			return err
 		}
+		var expected, existing struct {
+			Revenue  float64
+			Cost     float64
+			Requests int64
+		}
+		for _, row := range rows {
+			expected.Revenue += row.Revenue
+			expected.Cost += row.Cost
+			expected.Requests += row.Requests
+		}
 		if len(states) > 0 && states[0].Value == "1" {
-			return nil
+			var staleRows int64
+			if err := tx.Model(&CostCenterDaily{}).Where("source = ? AND day > ?", CostCenterSourceIkun2API, "2026-12-14").Count(&staleRows).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&CostCenterDaily{}).Select("COALESCE(SUM(revenue), 0) AS revenue, COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(requests), 0) AS requests").Where("source = ? AND day >= ? AND day <= ?", CostCenterSourceIkun2API, "2026-09-01", "2026-12-14").Scan(&existing).Error; err != nil {
+				return err
+			}
+			if staleRows == 0 && math.Abs(existing.Revenue-expected.Revenue) <= 0.00001 && math.Abs(existing.Cost-expected.Cost) <= 0.00001 && existing.Requests == expected.Requests {
+				return nil
+			}
+		}
+		if err := tx.Where("source = ? AND day > ?", CostCenterSourceIkun2API, "2026-12-14").Delete(&CostCenterDaily{}).Error; err != nil {
+			return err
 		}
 		var userRows []CostCenterDaily
 		if err := tx.Where("source = ? AND user_id >= ? AND day >= ? AND day <= ?", CostCenterSourceIkun2API, 0, "2026-09-01", "2026-12-14").Find(&userRows).Error; err != nil {
