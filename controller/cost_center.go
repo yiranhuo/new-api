@@ -154,32 +154,54 @@ func GetCostCenterOverview(c *gin.Context) {
 	if start > end {
 		start, end = end, start
 	}
-	startDate, _ := time.ParseInLocation("2006-01-02", start, loc)
-	endDate, _ := time.ParseInLocation("2006-01-02", end, loc)
-	if endDate.After(startDate.AddDate(10, 0, 0)) {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "date range cannot exceed 10 years"})
-		return
-	}
-	rows, err := model.GetCostCenterDailyBetween(start, end)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
+	allTime := c.Query("all") == "true"
 	allRows, err := model.GetAllCostCenterDaily()
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	// Legacy data is a fixed snapshot. NewAPI continues to include every daily row.
-	rows = filterCostCenterLegacyRange(rows)
+	// Only legacy rows are bounded by the fixed historical import window.
 	allRows = filterCostCenterLegacyRange(allRows)
-	states, _ := model.GetCostCenterSyncStates()
-
-	expenses, err := model.ListCostCenterExpenses(start, end)
+	expenseStart := start
+	if allTime {
+		expenseStart = "0001-01-01"
+	}
+	expenses, err := model.ListCostCenterExpenses(expenseStart, end)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
+	if allTime {
+		start = end
+		for _, row := range allRows {
+			if row.Day <= end && row.Day < start {
+				start = row.Day
+			}
+		}
+		for _, expense := range expenses {
+			if expense.Day < start {
+				start = expense.Day
+			}
+		}
+	}
+	startDate, _ := time.ParseInLocation("2006-01-02", start, loc)
+	endDate, _ := time.ParseInLocation("2006-01-02", end, loc)
+	if !allTime && endDate.After(startDate.AddDate(10, 0, 0)) {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "date range cannot exceed 10 years"})
+		return
+	}
+	rows := make([]model.CostCenterDaily, 0, len(allRows))
+	for _, row := range allRows {
+		if row.Day >= start && row.Day <= end {
+			rows = append(rows, row)
+		}
+	}
+	states, err := model.GetCostCenterSyncStates()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+
 	selectedUserDay := strings.TrimSpace(c.Query("user_day"))
 	selectedDayUsers := make(map[string]*costCenterUserPoint)
 

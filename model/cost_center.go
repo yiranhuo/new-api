@@ -256,14 +256,33 @@ func InstallCostCenterIkunSnapshot(rows []CostCenterDaily, now int64) error {
 		if len(states) > 0 && states[0].Value == "1" {
 			return nil
 		}
-		if err := tx.Where("source = ? AND day > ?", CostCenterSourceIkun2API, "2026-12-14").Delete(&CostCenterDaily{}).Error; err != nil {
+		var userRows []CostCenterDaily
+		if err := tx.Where("source = ? AND user_id >= ? AND day >= ? AND day <= ?", CostCenterSourceIkun2API, 0, "2026-09-01", "2026-12-14").Find(&userRows).Error; err != nil {
 			return err
+		}
+		byDay := make(map[string]CostCenterDaily)
+		for _, row := range userRows {
+			aggregate := byDay[row.Day]
+			aggregate.Revenue += row.Revenue
+			aggregate.Cost += row.Cost
+			aggregate.Requests += row.Requests
+			byDay[row.Day] = aggregate
+		}
+		adjustments := make([]CostCenterDaily, 0, len(rows))
+		for _, row := range rows {
+			existing := byDay[row.Day]
+			row.Id = 0
+			row.UserId = -1
+			row.Revenue -= existing.Revenue
+			row.Cost -= existing.Cost
+			row.Requests -= existing.Requests
+			adjustments = append(adjustments, row)
 		}
 		if err := tx.Where("source = ? AND user_id = ? AND day >= ? AND day <= ?", CostCenterSourceIkun2API, -1, "2026-09-01", "2026-12-14").Delete(&CostCenterDaily{}).Error; err != nil {
 			return err
 		}
-		if len(rows) > 0 {
-			if err := tx.CreateInBatches(rows, 100).Error; err != nil {
+		if len(adjustments) > 0 {
+			if err := tx.CreateInBatches(adjustments, 100).Error; err != nil {
 				return err
 			}
 		}

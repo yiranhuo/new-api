@@ -258,8 +258,36 @@ func TestCostCenterOverviewKeepsLegacyDailyAdjustmentsOutOfUserRankings(t *testi
 	require.NoError(t, model.InstallCostCenterIkunSnapshot(model.CostCenterIkunSnapshot(), 1))
 	data := getCostCenterOverviewForTest(t, "start=2026-09-01&end=2026-12-14")
 	totals := data["totals"].(map[string]any)
-	require.InDelta(t, 4822.3494405407, totals["revenue"], 1e-6)
-	require.InDelta(t, 3976.1054418859, totals["cost"], 1e-6)
-	require.Equal(t, float64(230665), totals["requests"])
+	require.InDelta(t, 276462.010415058, totals["revenue"], 1e-6)
+	require.InDelta(t, 153814.1857377071, totals["cost"], 1e-6)
+	require.Equal(t, float64(2110539), totals["requests"])
 	require.Empty(t, data["users"])
+}
+
+func TestCostCenterAllTimeKeepsAllNewAPIAndBoundsOnlyLegacy(t *testing.T) {
+	setupCostCenterOverviewTest(t)
+	require.NoError(t, model.DB.Create(&[]model.CostCenterDaily{
+		{Source: model.CostCenterSourceNewAPI, Day: "2026-08-20", UserId: 1, Revenue: 10, Cost: 4, Requests: 1},
+		{Source: model.CostCenterSourceIkun2API, Day: "2026-08-31", UserId: 2, Revenue: 900, Cost: 10, Requests: 50},
+		{Source: model.CostCenterSourceIkun2API, Day: "2026-09-01", UserId: 2, Revenue: 20, Cost: 8, Requests: 2},
+		{Source: model.CostCenterSourceIkun2API, Day: "2026-12-14", UserId: 2, Revenue: 30, Cost: 12, Requests: 3},
+		{Source: model.CostCenterSourceIkun2API, Day: "2026-12-15", UserId: 2, Revenue: 900, Cost: 10, Requests: 50},
+		{Source: model.CostCenterSourceNewAPI, Day: "2026-12-15", UserId: 1, Revenue: 40, Cost: 16, Requests: 4},
+		{Source: model.CostCenterSourceNewAPI, Day: "2027-01-02", UserId: 1, Revenue: 50, Cost: 20, Requests: 5},
+	}).Error)
+	require.NoError(t, model.CreateCostCenterExpense(&model.CostCenterExpense{Name: "Hosting", Day: "2026-08-19", Amount: 3, CreatedAt: 1}))
+	data := getCostCenterOverviewForTest(t, "all=true&start=2026-12-01&end=2027-01-02&user_day=2027-01-02")
+	require.Equal(t, "2026-08-19", data["start"])
+	totals := data["totals"].(map[string]any)
+	require.InDelta(t, 150, totals["revenue"], 1e-6)
+	require.InDelta(t, 60, totals["cost"], 1e-6)
+	require.InDelta(t, 87, totals["profit"], 1e-6)
+	require.Equal(t, float64(15), totals["requests"])
+	users := data["users"].([]any)
+	require.Len(t, users, 2)
+	require.Equal(t, model.CostCenterSourceNewAPI, users[0].(map[string]any)["source"])
+	require.InDelta(t, 100, users[0].(map[string]any)["revenue"], 1e-6)
+	dailyUsers := data["selected_day_users"].([]any)
+	require.Len(t, dailyUsers, 1)
+	require.InDelta(t, 50, dailyUsers[0].(map[string]any)["revenue"], 1e-6)
 }

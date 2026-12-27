@@ -3,6 +3,7 @@ import { api } from '@/lib/api'
 import type { CostCenterExpense, CostCenterOverview } from './types'
 
 export async function getCostCenterOverview(params: {
+  all?: boolean
   start?: string
   end?: string
   user_day?: string

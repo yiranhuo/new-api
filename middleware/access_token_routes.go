@@ -282,8 +282,11 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/task":                    accessTokenScopeRule("log:read"),
 	"GET /api/task/:task_id/artifacts": accessTokenScopeRule("usage:read"),
 
-	// router/api-router.go: /api/cost-center (admin reads only).
-	"GET /api/cost-center/overview": accessTokenScopeRule("billing:read"),
+	// router/api-router.go: /api/cost-center.
+	"GET /api/cost-center/overview":        accessTokenScopeRule("billing:read"),
+	"GET /api/cost-center/expenses":        accessTokenScopeRule("billing:read"),
+	"POST /api/cost-center/expenses":       accessTokenScopeRule("billing:write"),
+	"DELETE /api/cost-center/expenses/:id": accessTokenScopeRule("billing:write"),
 
 	// router/api-router.go: /api/vendors, /api/models (admin)
 	"POST /api/vendors/operations/preview":  accessTokenScopeRule("model:read"),

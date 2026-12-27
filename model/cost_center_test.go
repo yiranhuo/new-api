@@ -173,7 +173,7 @@ func TestCostCenterExpenseCRUDAndFrozenLegacySnapshot(t *testing.T) {
 	require.NoError(t, InstallCostCenterIkunSnapshot([]CostCenterDaily{{Source: CostCenterSourceIkun2API, Day: "2026-09-02", UserId: -1, Revenue: 1}}, 3))
 	var frozen []CostCenterDaily
 	require.NoError(t, db.Order("day").Find(&frozen).Error)
-	require.Len(t, frozen, 1)
+	require.Len(t, frozen, 2)
 	require.Equal(t, "2026-09-01", frozen[0].Day)
 }
 
@@ -218,9 +218,9 @@ func TestCostCenterExpenseStorageDatabaseMatrix(t *testing.T) {
 	}
 }
 
-func TestCostCenterIkunSnapshotContainsDailyAdjustments(t *testing.T) {
+func TestCostCenterIkunSnapshotContainsFrozenDailyTotals(t *testing.T) {
 	rows := CostCenterIkunSnapshot()
-	require.Len(t, rows, 44)
+	require.Len(t, rows, 104)
 	var revenue, cost float64
 	var requests int64
 	for _, row := range rows {
@@ -232,7 +232,7 @@ func TestCostCenterIkunSnapshotContainsDailyAdjustments(t *testing.T) {
 		cost += row.Cost
 		requests += row.Requests
 	}
-	assert.InDelta(t, 4822.3494405407, revenue, 1e-8)
-	assert.InDelta(t, 3976.1054418859, cost, 1e-8)
-	assert.Equal(t, int64(230665), requests)
+	assert.InDelta(t, 276462.010415058, revenue, 1e-8)
+	assert.InDelta(t, 153814.1857377071, cost, 1e-8)
+	assert.Equal(t, int64(2110539), requests)
 }

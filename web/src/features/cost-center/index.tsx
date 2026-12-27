@@ -104,9 +104,9 @@ function rangeForPreset(preset: RangePreset): { start: string; end: string } {
 export function CostCenter() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [preset, setPreset] = useState<RangePreset>('month')
+  const [preset, setPreset] = useState<RangePreset>('all')
   const [range, setRange] = useState<{ start: string; end: string }>(() =>
-    rangeForPreset('month')
+    rangeForPreset('all')
   )
   const [draftStart, setDraftStart] = useState(range.start)
   const [draftEnd, setDraftEnd] = useState(range.end)
@@ -124,8 +124,21 @@ export function CostCenter() {
   }, [range.start, range.end])
 
   const query = useQuery({
-    queryKey: ['cost-center', 'overview', range.start, range.end, selectedDay],
-    queryFn: () => getCostCenterOverview({ ...range, user_day: selectedDay }),
+    queryKey: [
+      'cost-center',
+      'overview',
+      range.start,
+      range.end,
+      selectedDay,
+      preset === 'all',
+    ],
+    queryFn: () =>
+      getCostCenterOverview({
+        ...range,
+        all: preset === 'all',
+        user_day: selectedDay,
+      }),
+    refetchInterval: 60_000,
     placeholderData: (previous) => previous,
   })
 
@@ -147,6 +160,12 @@ export function CostCenter() {
   })
 
   const data = query.data
+  const allTimeStart = data?.start
+  const visibleStart =
+    preset === 'all' && allTimeStart ? allTimeStart : range.start
+  useEffect(() => {
+    if (preset === 'all' && allTimeStart) setDraftStart(allTimeStart)
+  }, [preset, allTimeStart])
   const selectedRow = useMemo(
     () => data?.days.find((day) => day.day === selectedDay),
     [data, selectedDay]
@@ -308,7 +327,7 @@ export function CostCenter() {
             </Button>
           ))}
           <span className='text-muted-foreground ml-auto text-xs tabular-nums'>
-            {range.start} ~ {range.end}
+            {visibleStart} ~ {range.end}
           </span>
         </div>
         <div className='flex flex-wrap items-end gap-2'>
