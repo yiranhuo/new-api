@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -183,6 +184,75 @@ func TestRestoreRequestBody(t *testing.T) {
 	same, changed := RestoreRequestBody(c, nil, []byte(body))
 	assert.False(t, changed)
 	assert.Equal(t, body, string(same))
+}
+
+func TestPromptSourceUser(t *testing.T) {
+	c, _ := newSignatureSwapTestContext(t)
+
+	var lastPrompt string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		require.Len(t, body.Messages, 1)
+		lastPrompt = body.Messages[0].Content
+		_, _ = w.Write([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"minted-signature\"}}\n\n"))
+	}))
+	defer server.Close()
+	baseURL := server.URL
+	channel := &model.Channel{Name: "source", Type: 14, Key: "test-key", Status: common.ChannelStatusEnabled, BaseURL: &baseURL}
+	require.NoError(t, model.DB.Create(channel).Error)
+
+	settings := &dto.SignatureSwapSettings{
+		Enabled:      true,
+		PromptSource: "user",
+		Sources:      []dto.SignatureSwapSource{{ChannelID: channel.Id, Priority: 10}},
+	}
+	longText := strings.Repeat("Explain the Riemann hypothesis in detail and give a proof outline. ", 8)
+	request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{
+		{Role: "user", Content: "first"},
+		{Role: "assistant", Content: "ok"},
+		{Role: "user", Content: longText},
+	}}
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
+	assert.Equal(t, longText, lastPrompt, "user mode must mint from the last user message")
+
+	// Too short: fall back to the built-in math question for the tier.
+	short := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, short, false)
+	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
+	builtinPrompt := lastPrompt
+	assert.NotEqual(t, "hi", lastPrompt)
+	assert.NotEmpty(t, builtinPrompt)
+
+	// Oversized: not eligible, the original signature is returned untouched.
+	settings.MaxUserPromptTokens = 10
+	big := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: strings.Repeat("reasoning words ", 100)}}}
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, big, false)
+	assert.Equal(t, "original", SwapSignature(c, "original"))
+	assert.Equal(t, builtinPrompt, lastPrompt, "an oversized user message must not be sent to the source")
+
+	settings.MaxUserPromptTokens = 0
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, short, false)
+	assert.NotNil(t, getPlan(c))
+	assert.Equal(t, "minted-signature", SwapSignature(c, "original"), "zero max uses the 50k default")
+
+	// Math mode keeps using the tier prompt and ignores the user message.
+	settings.PromptSource = "math"
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, short, false)
+	assert.Equal(t, "minted-signature", SwapSignature(c, "original"))
+	assert.NotEqual(t, "hi", lastPrompt)
+}
+
+func TestPromptSourceValidation(t *testing.T) {
+	assert.NoError(t, (&dto.SignatureSwapSettings{PromptSource: "user", Enabled: true, Sources: []dto.SignatureSwapSource{{ChannelID: 1}}}).Validate())
+	assert.NoError(t, (&dto.SignatureSwapSettings{PromptSource: "MATH"}).Validate())
+	assert.Error(t, (&dto.SignatureSwapSettings{PromptSource: "other"}).Validate())
+	assert.Error(t, (&dto.SignatureSwapSettings{MinUserPromptTokens: 200, MaxUserPromptTokens: 100}).Validate())
 }
 
 func TestMintFailureFallsBackAndOpensCircuit(t *testing.T) {

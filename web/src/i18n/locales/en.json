@@ -7971,7 +7971,11 @@
     "Signature swap": "Signature swap",
     "Replace Claude thinking signatures with signatures minted by the source channels below, and restore the original signature when the client sends them back.": "Replace Claude thinking signatures with signatures minted by the source channels below, and restore the original signature when the client sends them back.",
     "Signature swap configuration (JSON)": "Signature swap configuration (JSON)",
-    "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model.": "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model."
+    "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model.": "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model.",
+    "Mint prompt source": "Mint prompt source",
+    "Math question bank": "Math question bank",
+    "Last user message": "Last user message",
+    "What the mint request asks the source to think about. The math question bank picks a random question per tier; the last user message sends the text of the final user turn, falling back to the math bank when it is too short, and skips minting when it exceeds the token limit.": "What the mint request asks the source to think about. The math question bank picks a random question per tier; the last user message sends the text of the final user turn, falling back to the math bank when it is too short, and skips minting when it exceeds the token limit."
   },
   "Per-user group access": "Per-user group access",
   "Grant group {{group}} to this user": "Grant group {{group}} to this user",

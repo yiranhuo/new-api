@@ -26,6 +26,11 @@ type Plan struct {
 	Settings  *dto.SignatureSwapSettings
 	Tier      tierSpec
 
+	// prompt is the text the mint request sends when PromptSource is "user".
+	// Empty means mintFromSource falls back to Tier.prompt.
+	prompt         string
+	promptFromUser bool
+
 	eligible bool
 	// swappedAny records that at least one signature in this request was
 	// replaced; failureRecorded / successRecorded ensure one circuit-breaker
@@ -57,15 +62,53 @@ func Prepare(c *gin.Context, channelID int, requestModel string, settings *dto.S
 	tiers := resolveTiers(settings)
 	plan.Tier = resolveTier(tiers, estimateTokensFor(estimateTokens, request, requestModel))
 
+	oversized := false
+	if promptSource(settings) == "user" {
+		text := lastUserText(request)
+		userTokens := tokenkit.Estimate(requestModel, text)
+		plan.Tier = resolveTier(tiers, userTokens)
+		switch {
+		case userTokens > settingMaxUserPromptTokens(settings):
+			oversized = true
+		case text != "" && userTokens >= settingMinUserPromptTokens(settings):
+			plan.prompt = text
+			plan.promptFromUser = true
+		}
+	}
+
 	switch {
 	case !settings.Enabled:
 	case channelID <= 0:
 	case !signatureSwapModelAllowed(settings, requestModel):
 	case states.isCircuitOpen(channelID):
+	case oversized:
 	default:
 		plan.eligible = true
 	}
 	common.SetContextKey(c, planContextKey, plan)
+}
+
+// promptSource normalizes the configured mint prompt source. Empty means math.
+func promptSource(settings *dto.SignatureSwapSettings) string {
+	if strings.EqualFold(strings.TrimSpace(settings.PromptSource), "user") {
+		return "user"
+	}
+	return "math"
+}
+
+// lastUserText returns the text of the last user message of the request:
+// either a plain string or the concatenated text blocks of a block list.
+func lastUserText(request *dto.ClaudeRequest) string {
+	if request == nil {
+		return ""
+	}
+	for i := len(request.Messages) - 1; i >= 0; i-- {
+		if request.Messages[i].Role != "user" {
+			continue
+		}
+		return request.Messages[i].GetStringContent()
+	}
+	return ""
 }
 
 func estimateTokensFor(estimate int, request *dto.ClaudeRequest, modelName string) int {

@@ -63,7 +63,10 @@ func mintFromSource(plan *Plan, source dto.SignatureSwapSource) (string, error) 
 	if len(thinking) == 0 {
 		thinking = []byte(defaultMintThinking)
 	}
-	prompt := plan.Tier.prompt
+	prompt := plan.prompt
+	if prompt == "" {
+		prompt = plan.Tier.prompt
+	}
 	if prompt == "" {
 		prompt = pickBuiltinPrompt(plan.Tier.maxInputTokens)
 	}

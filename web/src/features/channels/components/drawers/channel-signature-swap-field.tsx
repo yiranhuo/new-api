@@ -27,6 +27,14 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -62,6 +70,46 @@ export function ChannelSignatureSwapField(props: { disabled?: boolean }) {
                 ref={field.ref}
               />
             </FormControl>
+          </FormItem>
+        )}
+      />
+      <FormField
+        control={form.control}
+        name='signature_swap_prompt_source'
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>{t('Mint prompt source')}</FormLabel>
+            <Select
+              disabled={props.disabled}
+              items={[
+                { value: 'math', label: t('Math question bank') },
+                { value: 'user', label: t('Last user message') },
+              ]}
+              onValueChange={field.onChange}
+              value={field.value ?? 'math'}
+            >
+              <FormControl>
+                <SelectTrigger aria-label={t('Mint prompt source')}>
+                  <SelectValue />
+                </SelectTrigger>
+              </FormControl>
+              <SelectContent alignItemWithTrigger={false}>
+                <SelectGroup>
+                  <SelectItem value='math'>
+                    {t('Math question bank')}
+                  </SelectItem>
+                  <SelectItem value='user'>
+                    {t('Last user message')}
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <FormDescription>
+              {t(
+                'What the mint request asks the source to think about. The math question bank picks a random question per tier; the last user message sends the text of the final user turn, falling back to the math bank when it is too short, and skips minting when it exceeds the token limit.'
+              )}
+            </FormDescription>
+            <FormMessage />
           </FormItem>
         )}
       />

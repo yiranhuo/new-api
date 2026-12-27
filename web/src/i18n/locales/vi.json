@@ -7863,7 +7863,11 @@
     "Signature swap": "签名换签",
     "Replace Claude thinking signatures with signatures minted by the source channels below, and restore the original signature when the client sends them back.": "把 Claude 思考块的签名替换为下方换签渠道铸出的签名，并在客户端回传时还原原始签名。",
     "Signature swap configuration (JSON)": "签名换签配置（JSON）",
-    "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model.": "sources 是用于铸签的换签渠道，按 priority 降序、同级按 weight 选取；tiers 按估算输入大小选择铸签题面与 max_tokens；models 为空表示所有 Claude 模型。"
+    "Sources are source channels used to mint signatures, ordered by priority then weight. Tiers pick the mint prompt and max_tokens by estimated input size. Empty models means every Claude model.": "sources 是用于铸签的换签渠道，按 priority 降序、同级按 weight 选取；tiers 按估算输入大小选择铸签题面与 max_tokens；models 为空表示所有 Claude 模型。",
+    "Mint prompt source": "换签题源",
+    "Math question bank": "数学题库",
+    "Last user message": "最后一条用户消息",
+    "What the mint request asks the source to think about. The math question bank picks a random question per tier; the last user message sends the text of the final user turn, falling back to the math bank when it is too short, and skips minting when it exceeds the token limit.": "换签请求让换签源思考的内容：数学题库按档位随机抽一道题；最后一条用户消息发送请求中最后一条 user 消息的文本，过短时回退数学题库，超过 token 上限时不换签。"
   },
   "Per-user group access": "Quyền nhóm theo từng người dùng",
   "Grant group {{group}} to this user": "Cấp quyền nhóm {{group}} cho người dùng này",

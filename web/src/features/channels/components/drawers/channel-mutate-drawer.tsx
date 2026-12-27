@@ -340,6 +340,7 @@ const SENSITIVE_FORM_FIELDS = [
   'force_format',
   'thinking_to_content',
   'signature_swap_enabled',
+  'signature_swap_prompt_source',
   'signature_swap_json',
   'proxy',
   'http_protocol',

@@ -57,11 +57,13 @@ func SwapSignature(c *gin.Context, original string) string {
 		return original
 	}
 
-	if sig, ok := takeFromPool(plan); ok {
-		recordSwapSuccess(plan)
-		saveMapping(plan, sig, original)
-		maybeRefillPool(plan)
-		return sig
+	if !plan.promptFromUser {
+		if sig, ok := takeFromPool(plan); ok {
+			recordSwapSuccess(plan)
+			saveMapping(plan, sig, original)
+			maybeRefillPool(plan)
+			return sig
+		}
 	}
 
 	sig, _, ok := mintWithFallback(plan, true)
@@ -70,7 +72,9 @@ func SwapSignature(c *gin.Context, original string) string {
 	}
 	recordSwapSuccess(plan)
 	saveMapping(plan, sig, original)
-	maybeRefillPool(plan)
+	if !plan.promptFromUser {
+		maybeRefillPool(plan)
+	}
 	return sig
 }
 

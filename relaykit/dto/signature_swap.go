@@ -28,6 +28,20 @@ type SignatureSwapSettings struct {
 	// MaxInputTokens is >= the estimate (MaxInputTokens == 0 means "anything").
 	// Tiers empty means the built-in three tiers are used.
 	Tiers []SignatureSwapTier `json:"tiers,omitempty"`
+	// PromptSource selects what the mint request asks the source to think
+	// about: "math" (default) uses the built-in question bank, "user" sends
+	// the last user message of the incoming request. With "user", minting is
+	// skipped when that message exceeds MaxUserPromptTokens, and falls back to
+	// the built-in question bank when it is shorter than MinUserPromptTokens.
+	PromptSource string `json:"prompt_source,omitempty"`
+	// MaxUserPromptTokens bounds the last user message sent to a source when
+	// PromptSource is "user". Default 50000. An oversized message falls back
+	// to the original signature.
+	MaxUserPromptTokens int `json:"max_user_prompt_tokens,omitempty"`
+	// MinUserPromptTokens is the shortest last user message (estimated tokens)
+	// that is sent verbatim to a source. Shorter messages use the built-in
+	// question bank. Default 64.
+	MinUserPromptTokens int `json:"min_user_prompt_tokens,omitempty"`
 	// MappingTTLSeconds is how long the S2 -> S1 mapping is kept. Default 7d.
 	MappingTTLSeconds int `json:"mapping_ttl_seconds,omitempty"`
 	// PoolSize is the number of pre-minted signatures kept ready per tier.
@@ -99,6 +113,20 @@ func (s *SignatureSwapSettings) Validate() error {
 	}
 	if s.MintTimeoutSeconds < 0 {
 		return fmt.Errorf("signature_swap: mint_timeout_seconds must be >= 0")
+	}
+	switch strings.ToLower(strings.TrimSpace(s.PromptSource)) {
+	case "", "math", "user":
+	default:
+		return fmt.Errorf("signature_swap: prompt_source must be \"math\" or \"user\"")
+	}
+	if s.MaxUserPromptTokens < 0 {
+		return fmt.Errorf("signature_swap: max_user_prompt_tokens must be >= 0")
+	}
+	if s.MinUserPromptTokens < 0 {
+		return fmt.Errorf("signature_swap: min_user_prompt_tokens must be >= 0")
+	}
+	if s.MaxUserPromptTokens > 0 && s.MinUserPromptTokens > s.MaxUserPromptTokens {
+		return fmt.Errorf("signature_swap: min_user_prompt_tokens must be <= max_user_prompt_tokens")
 	}
 	if s.SourceFailureThreshold < 0 || s.SourceCooldownSeconds < 0 {
 		return fmt.Errorf("signature_swap: source_failure_threshold/source_cooldown_seconds must be >= 0")
