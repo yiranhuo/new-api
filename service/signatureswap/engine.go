@@ -71,40 +71,20 @@ func mintWithFallback(plan *Plan, countRequestFailure bool) (signature string, s
 	return "", "", mintFailed
 }
 
-// SwapOutcome is the decision for one upstream thinking signature after the
-// swap attempt.
-type SwapOutcome int
-
-const (
-	// SwapOutcomeOriginal keeps the original upstream signature.
-	SwapOutcomeOriginal SwapOutcome = iota
-	// SwapOutcomeSwapped replaced the signature with one minted by a source.
-	SwapOutcomeSwapped
-	// SwapOutcomeDropThinking means the source produced no signature for a
-	// user-prompt mint (short prompt): the thinking block must be removed so
-	// the response looks like the source's own answer would.
-	SwapOutcomeDropThinking
-)
-
 // SwapSignature turns the original upstream thinking signature (S1) into a
 // signature minted by a configured source (S2). It is called for each
 // signature the response contains. When swapping is not eligible, the pool is
 // empty or every mint attempt fails, the original signature is returned and
 // the request continues untouched.
+//
+// A source that answers without a thinking signature is not a failure, but it
+// must not change the response either: the upstream thinking block and its
+// original signature stay exactly as received (keeps the swapped group
+// indistinguishable from a direct upstream call).
 func SwapSignature(c *gin.Context, original string) string {
-	signature, _ := SwapSignatureOutcome(c, original)
-	return signature
-}
-
-// SwapSignatureOutcome swaps one signature and reports what the response should
-// do with its thinking block. It returns SwapOutcomeDropThinking only for a
-// user-prompt mint whose source answered without producing any thinking
-// signature: the thinking block is then removed so the reply looks like the
-// source's own answer. Other outcomes keep or replace the original signature.
-func SwapSignatureOutcome(c *gin.Context, original string) (string, SwapOutcome) {
 	plan := getPlan(c)
 	if plan == nil || !plan.eligible || original == "" {
-		return original, SwapOutcomeOriginal
+		return original
 	}
 
 	if !plan.promptFromUser {
@@ -112,33 +92,20 @@ func SwapSignatureOutcome(c *gin.Context, original string) (string, SwapOutcome)
 			recordSwapSuccess(plan)
 			saveMapping(plan, sig, original)
 			maybeRefillPool(plan)
-			return sig, SwapOutcomeSwapped
+			return sig
 		}
 	}
 
 	sig, _, outcome := mintWithFallback(plan, true)
-	switch outcome {
-	case mintSucceeded:
-		recordSwapSuccess(plan)
-		saveMapping(plan, sig, original)
-		if !plan.promptFromUser {
-			maybeRefillPool(plan)
-		}
-		return sig, SwapOutcomeSwapped
-	case mintNoSignature:
-		if plan.promptFromUser {
-			return original, SwapOutcomeDropThinking
-		}
+	if outcome != mintSucceeded {
+		return original
 	}
-	return original, SwapOutcomeOriginal
-}
-
-// ShouldDropThinkingOnMissingSignature reports whether this request's swap is
-// active for a user-prompt mint. Only then does a source that answers without
-// any thinking signature remove the upstream thinking block from the reply.
-func ShouldDropThinkingOnMissingSignature(c *gin.Context) bool {
-	plan := getPlan(c)
-	return plan != nil && plan.eligible && plan.promptFromUser
+	recordSwapSuccess(plan)
+	saveMapping(plan, sig, original)
+	if !plan.promptFromUser {
+		maybeRefillPool(plan)
+	}
+	return sig
 }
 
 func saveMapping(plan *Plan, swapped, original string) {

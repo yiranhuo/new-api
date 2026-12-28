@@ -304,7 +304,7 @@ func TestMintFailureFallsBackAndOpensCircuit(t *testing.T) {
 	assert.False(t, plan.eligible)
 }
 
-func TestNoSignatureDropsThinkingOnlyForUserPrompt(t *testing.T) {
+func TestNoSignatureKeepsOriginalSignature(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -320,31 +320,15 @@ func TestNoSignatureDropsThinkingOnlyForUserPrompt(t *testing.T) {
 		return channel
 	}
 
-	t.Run("user prompt drops thinking", func(t *testing.T) {
+	t.Run("a source without a signature leaves the response untouched", func(t *testing.T) {
 		c, _ := newSignatureSwapTestContext(t)
 		channel := newSource(t)
 		settings := &dto.SignatureSwapSettings{Enabled: true, PromptSource: "user", Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id}}}
 		request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
 		Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
-		require.True(t, ShouldDropThinkingOnMissingSignature(c))
 
-		sig, outcome := SwapSignatureOutcome(c, "original-signature")
-		assert.Equal(t, "original-signature", sig)
-		assert.Equal(t, SwapOutcomeDropThinking, outcome)
+		assert.Equal(t, "original-signature", SwapSignature(c, "original-signature"), "no minted signature must keep the upstream signature and thinking block")
 		assert.False(t, states.isCircuitOpen(7), "a source that answers without a signature is not a failure")
-	})
-
-	t.Run("math prompt keeps the original signature", func(t *testing.T) {
-		c, _ := newSignatureSwapTestContext(t)
-		channel := newSource(t)
-		settings := &dto.SignatureSwapSettings{Enabled: true, PromptSource: "math", Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id}}}
-		request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
-		Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
-		require.False(t, ShouldDropThinkingOnMissingSignature(c))
-
-		sig, outcome := SwapSignatureOutcome(c, "original-signature")
-		assert.Equal(t, "original-signature", sig)
-		assert.Equal(t, SwapOutcomeOriginal, outcome)
 	})
 
 	t.Run("real failures keep the original signature", func(t *testing.T) {
@@ -356,8 +340,6 @@ func TestNoSignatureDropsThinkingOnlyForUserPrompt(t *testing.T) {
 		request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
 		Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
 
-		sig, outcome := SwapSignatureOutcome(c, "original-signature")
-		assert.Equal(t, "original-signature", sig)
-		assert.Equal(t, SwapOutcomeOriginal, outcome)
+		assert.Equal(t, "original-signature", SwapSignature(c, "original-signature"))
 	})
 }
