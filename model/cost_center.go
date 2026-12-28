@@ -218,6 +218,7 @@ type CostCenterExpense struct {
 	Id        int     `json:"id" gorm:"primaryKey"`
 	Name      string  `json:"name" gorm:"type:varchar(100);not null"`
 	Day       string  `json:"day" gorm:"type:varchar(10);not null;index"`
+	Time      string  `json:"time,omitempty" gorm:"type:varchar(8)"`
 	Amount    float64 `json:"amount" gorm:"type:decimal(20,6);not null"`
 	Note      string  `json:"note" gorm:"type:varchar(500)"`
 	CreatedBy int     `json:"created_by" gorm:"not null;default:0"`
@@ -228,7 +229,7 @@ func (CostCenterExpense) TableName() string { return "cost_center_expenses" }
 
 func ListCostCenterExpenses(start, end string) ([]CostCenterExpense, error) {
 	var rows []CostCenterExpense
-	err := DB.Where("day >= ? AND day <= ?", start, end).Order("day desc, id desc").Find(&rows).Error
+	err := DB.Where("day >= ? AND day <= ?", start, end).Order("day desc, time desc, id desc").Find(&rows).Error
 	return rows, err
 }
 

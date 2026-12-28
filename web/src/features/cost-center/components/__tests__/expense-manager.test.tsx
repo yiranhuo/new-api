@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 
@@ -35,7 +35,12 @@ it('adds an expense on the selected date with a positive USD amount', async () =
   )
 
   await user.click(screen.getByRole('button', { name: 'Add expense' }))
-  expect(screen.getByLabelText('Date')).toHaveValue('2026-12-15')
+  expect(screen.getByLabelText('Date and time')).toHaveValue(
+    '2026-12-15T12:00'
+  )
+  fireEvent.change(screen.getByLabelText('Date and time'), {
+    target: { value: '2026-12-15T14:05:09' },
+  })
   await user.type(screen.getByLabelText('Expense name'), 'GPU server')
   await user.type(screen.getByLabelText('Amount (USD)'), '32.50')
   await user.type(screen.getByLabelText('Note (optional)'), 'December invoice')
@@ -44,6 +49,7 @@ it('adds an expense on the selected date with a positive USD amount', async () =
   expect(onCreate).toHaveBeenCalledWith({
     name: 'GPU server',
     day: '2026-12-15',
+    time: '14:05:09',
     amount: 32.5,
     note: 'December invoice',
   })

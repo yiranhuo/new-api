@@ -531,6 +531,7 @@ func ListCostCenterExpenses(c *gin.Context) {
 type createCostCenterExpenseRequest struct {
 	Name   string  `json:"name"`
 	Day    string  `json:"day"`
+	Time   string  `json:"time"`
 	Amount float64 `json:"amount"`
 	Note   string  `json:"note"`
 }
@@ -551,7 +552,13 @@ func CreateCostCenterExpense(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid expense day"})
 		return
 	}
-	row := model.CostCenterExpense{Name: req.Name, Day: req.Day, Amount: req.Amount, Note: req.Note, CreatedBy: c.GetInt("id"), CreatedAt: time.Now().Unix()}
+	if req.Time != "" {
+		if _, err := time.Parse("15:04:05", req.Time); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid expense time"})
+			return
+		}
+	}
+	row := model.CostCenterExpense{Name: req.Name, Day: req.Day, Time: req.Time, Amount: req.Amount, Note: req.Note, CreatedBy: c.GetInt("id"), CreatedAt: time.Now().Unix()}
 	if err := model.CreateCostCenterExpense(&row); err != nil {
 		common.ApiError(c, err)
 		return

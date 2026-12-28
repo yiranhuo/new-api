@@ -44,6 +44,7 @@ interface ExpenseManagerProps {
   onCreate: (expense: {
     name: string
     day: string
+    time?: string
     amount: number
     note?: string
   }) => Promise<void>
@@ -59,7 +60,9 @@ export function ExpenseManager({
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
-  const [day, setDay] = useState(selectedDay ?? dayjs().format('YYYY-MM-DD'))
+  const [dateTime, setDateTime] = useState(
+    `${selectedDay ?? dayjs().format('YYYY-MM-DD')}T12:00:00`
+  )
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const [pending, setPending] = useState(false)
@@ -70,7 +73,7 @@ export function ExpenseManager({
 
   const showDialog = () => {
     setName('')
-    setDay(selectedDay ?? dayjs().format('YYYY-MM-DD'))
+    setDateTime(`${selectedDay ?? dayjs().format('YYYY-MM-DD')}T12:00:00`)
     setAmount('')
     setNote('')
     setError('')
@@ -81,7 +84,7 @@ export function ExpenseManager({
     const parsedAmount = Number(amount)
     if (
       !name.trim() ||
-      !day ||
+      !dateTime ||
       !Number.isFinite(parsedAmount) ||
       parsedAmount <= 0
     ) {
@@ -93,7 +96,8 @@ export function ExpenseManager({
     try {
       await onCreate({
         name: name.trim(),
-        day,
+        day: dateTime.slice(0, 10),
+        time: dateTime.slice(11).padEnd(8, ':00:00').slice(0, 8),
         amount: parsedAmount,
         note: note.trim() || undefined,
       })
@@ -147,6 +151,7 @@ export function ExpenseManager({
                   <p className='truncate font-medium'>{expense.name}</p>
                   <p className='text-muted-foreground text-xs'>
                     {expense.day}
+                    {expense.time ? ` ${expense.time}` : ''}
                     {expense.note ? ` · ${expense.note}` : ''}
                   </p>
                 </div>
@@ -215,12 +220,13 @@ export function ExpenseManager({
               />
             </div>
             <div className='grid gap-1.5'>
-              <Label htmlFor='cost-center-expense-day'>{t('Date')}</Label>
+              <Label htmlFor='cost-center-expense-day'>{t('Date and time')}</Label>
               <Input
                 id='cost-center-expense-day'
-                type='date'
-                value={day}
-                onChange={(event) => setDay(event.target.value)}
+                type='datetime-local'
+                step='1'
+                value={dateTime}
+                onChange={(event) => setDateTime(event.target.value)}
               />
             </div>
             <div className='grid gap-1.5'>

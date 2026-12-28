@@ -158,13 +158,14 @@ func TestScanCostCenterLogsPicksOnlyConsumeLogs(t *testing.T) {
 
 func TestCostCenterExpenseCRUDAndFrozenLegacySnapshot(t *testing.T) {
 	db := newCostCenterTestDB(t)
-	expense := CostCenterExpense{Name: "GPU server", Day: "2026-12-15", Amount: 125.5, CreatedAt: 1}
+	expense := CostCenterExpense{Name: "GPU server", Day: "2026-12-15", Time: "14:05:09", Amount: 125.5, CreatedAt: 1}
 	require.NoError(t, CreateCostCenterExpense(&expense))
 	require.NotZero(t, expense.Id)
 	rows, err := ListCostCenterExpenses("2026-12-15", "2026-12-15")
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, "GPU server", rows[0].Name)
+	require.Equal(t, "14:05:09", rows[0].Time)
 	require.NoError(t, DeleteCostCenterExpense(expense.Id))
 	require.ErrorIs(t, DeleteCostCenterExpense(expense.Id), gorm.ErrRecordNotFound)
 
@@ -232,11 +233,12 @@ func TestCostCenterExpenseStorageDatabaseMatrix(t *testing.T) {
 			require.Zero(t, futureRows)
 			require.NoError(t, db.Where("name LIKE ?", "cc-matrix-%").Delete(&CostCenterExpense{}).Error)
 			name := fmt.Sprintf("cc-matrix-%d", time.Now().UnixNano())
-			row := CostCenterExpense{Name: name, Day: "2026-12-15", Amount: 12.345678, CreatedAt: 1}
+			row := CostCenterExpense{Name: name, Day: "2026-12-15", Time: "14:05:09", Amount: 12.345678, CreatedAt: 1}
 			require.NoError(t, db.Create(&row).Error)
 			var loaded CostCenterExpense
 			require.NoError(t, db.First(&loaded, row.Id).Error)
 			assert.InDelta(t, row.Amount, loaded.Amount, 1e-9)
+			assert.Equal(t, row.Time, loaded.Time)
 			require.NoError(t, db.Delete(&loaded).Error)
 		})
 	}

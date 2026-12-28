@@ -268,7 +268,7 @@ export function CostCenter() {
     : '-'
 
   return (
-    <div className='mx-auto flex w-full max-w-[1400px] flex-col gap-4 p-3 sm:p-4'>
+    <div className='mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4'>
       <header className='flex flex-wrap items-start justify-between gap-3'>
         <div>
           <h1 className='text-2xl font-semibold tracking-tight'>

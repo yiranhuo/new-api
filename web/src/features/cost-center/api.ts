@@ -23,6 +23,7 @@ export async function getCostCenterOverview(params: {
 export async function createCostCenterExpense(input: {
   name: string
   day: string
+  time?: string
   amount: number
   note?: string
 }): Promise<CostCenterExpense> {

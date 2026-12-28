@@ -141,7 +141,7 @@ export function CalendarView({
               {formatCurrencyUSD(profit)}
             </span>
             <span className='text-muted-foreground tabular-nums'>
-              {t('Gross profit')}: {formatCurrencyUSD(row.gross_profit)}
+              {t('Cost')}: {formatCurrencyUSD(row.cost)}
             </span>
             {row.expenses > 0 && (
               <span className='text-muted-foreground tabular-nums'>

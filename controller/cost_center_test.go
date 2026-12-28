@@ -211,6 +211,7 @@ func TestCostCenterExpenseRejectsInvalidInputs(t *testing.T) {
 		`{"name":"GPU","day":"2026-02-30","amount":1}`,
 		`{"name":"GPU","day":"2026-12-15","amount":-1}`,
 		`{"name":"GPU","day":"2026-12-15","amount":1.0000001}`,
+		`{"name":"GPU","day":"2026-12-15","time":"25:00:00","amount":1}`,
 	} {
 		recorder := httptest.NewRecorder()
 		context, _ := gin.CreateTestContext(recorder)
@@ -241,8 +242,12 @@ func TestCostCenterExpenseCreateAndDeleteAudit(t *testing.T) {
 		}
 		return recorder
 	}
-	created := call(http.MethodPost, "/cost-center/expenses", `{"name":"GPU","day":"2026-12-15","amount":12.5}`)
+	created := call(http.MethodPost, "/cost-center/expenses", `{"name":"GPU","day":"2026-12-15","time":"14:05:09","amount":12.5}`)
 	require.Equal(t, http.StatusOK, created.Code)
+	expenses, err := model.ListCostCenterExpenses("2026-12-15", "2026-12-15")
+	require.NoError(t, err)
+	require.Len(t, expenses, 1)
+	require.Equal(t, "14:05:09", expenses[0].Time)
 	deleted := call(http.MethodDelete, "/cost-center/expenses/1", "")
 	require.Equal(t, http.StatusOK, deleted.Code)
 	var actions []model.AuditLog

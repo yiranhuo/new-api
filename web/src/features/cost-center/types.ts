@@ -10,6 +10,7 @@ export interface CostCenterExpense {
   id: number
   name: string
   day: string
+  time?: string
   amount: number
   note: string
   created_by: number
