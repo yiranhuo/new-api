@@ -46,7 +46,7 @@ export function ChannelSignatureSwapField(props: { disabled?: boolean }) {
   const form = useFormContext<ChannelFormValues>()
 
   return (
-    <div className='space-y-3 border-t pt-4'>
+    <div className='space-y-3'>
       <FormField
         control={form.control}
         name='signature_swap_enabled'

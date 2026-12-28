@@ -95,6 +95,14 @@ const CONFIGURATION_BLOCKS = {
       'disable_task_polling_sleep',
     ],
   },
+  signatureSwap: {
+    section: 'other',
+    fields: [
+      'signature_swap_enabled',
+      'signature_swap_prompt_source',
+      'signature_swap_json',
+    ],
+  },
   upstreamPriceRatio: {
     section: 'other',
     fields: ['upstream_price_ratio'],
@@ -211,6 +219,10 @@ export function getChannelConfigurationState(
         values.upstream_model_update_auto_sync_enabled ||
         values.upstream_model_update_ignored_models?.trim()
       ),
+    signatureSwap: Boolean(
+      values.signature_swap_enabled === true ||
+      hasConfiguredJson(values.signature_swap_json)
+    ),
     upstreamPriceRatio: Boolean(
       String(values.upstream_price_ratio ?? '').trim()
     ),

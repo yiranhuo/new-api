@@ -5092,7 +5092,6 @@ export function ChannelMutateDrawer({
                 {formatFields}
                 {ollamaOpenAIChatFields}
                 {thinkingFields}
-                <ChannelSignatureSwapField disabled={sensitiveLocked} />
                 {passthroughFields}
                 {systemPromptFields}
                 {systemPromptOverrideFields}
@@ -5125,6 +5124,27 @@ export function ChannelMutateDrawer({
                 {httpProtocolFields}
                 {httpShardsFields}
                 {tlsInsecureSkipVerifyFields}
+              </fieldset>
+            </div>
+            <div
+              role='group'
+              aria-label={t('Signature swap')}
+              className={channelConfigurationBlockClassName(
+                configuration.blocks.signatureSwap,
+                'flex flex-col gap-4'
+              )}
+            >
+              <CardHeading
+                status={configuration.blocks.signatureSwap}
+                title={t('Signature swap')}
+                icon={<ArrowRightLeft className='h-4 w-4' />}
+                iconTone='info'
+              />
+              <fieldset
+                disabled={sensitiveLocked}
+                className='disabled:opacity-60'
+              >
+                <ChannelSignatureSwapField disabled={sensitiveLocked} />
               </fieldset>
             </div>
             {upstreamPriceRatioFields}

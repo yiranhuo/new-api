@@ -1905,6 +1905,44 @@ test('turning on the upstream TLS verification skip saves it in the channel sett
   })
 })
 
+test('signature swap settings live on Other Settings, mark it configured and save the toggle', async () => {
+  editingChannel = {
+    ...editingChannel,
+    type: 14,
+    setting: JSON.stringify({
+      signature_swap: {
+        enabled: true,
+        models: ['claude-opus-4-8'],
+        sources: [{ channel_id: 11, priority: 100 }],
+      },
+    }),
+  }
+  const put = vi
+    .spyOn(api, 'put')
+    .mockResolvedValue({ data: { success: true } })
+  const user = userEvent.setup()
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+  await screen.findByDisplayValue('Existing channel')
+  await user.click(screen.getByRole('tab', { name: /Request & Response/ }))
+  expect(
+    screen.queryByRole('switch', { name: 'Signature swap' })
+  ).not.toBeInTheDocument()
+  const otherTab = screen.getByRole('tab', { name: /Other Settings/ })
+  expect(otherTab).toHaveAccessibleName(/Configured/)
+  await user.click(otherTab)
+  const toggle = screen.getByRole('switch', { name: 'Signature swap' })
+  expect(toggle).toBeChecked()
+  await user.click(toggle)
+  expect(toggle).not.toBeChecked()
+  await user.click(screen.getByRole('button', { name: 'Update Channel' }))
+  await waitFor(() => expect(put).toHaveBeenCalled())
+  const payload = put.mock.calls[0]?.[1] as { setting: string }
+  expect(JSON.parse(payload.setting).signature_swap).toMatchObject({
+    enabled: false,
+    models: ['claude-opus-4-8'],
+  })
+})
+
 test('an invalid edit switches categories and replaces configured styling with the field error', async () => {
   const user = userEvent.setup()
   render(<ConfigurationHarness currentRow={editingChannel} />)
