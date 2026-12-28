@@ -41,6 +41,10 @@ type Plan struct {
 	swappedAny      bool
 	successRecorded bool
 	failureRecorded bool
+
+	// prefetchCh carries the result of the mint started before the upstream
+	// request (see StartPrefetch). nil when no prefetch was started.
+	prefetchCh chan prefetchResult
 }
 
 // Prepare builds the per-request plan. It is called from ClaudeHelper right

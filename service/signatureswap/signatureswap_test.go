@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -342,4 +343,64 @@ func TestNoSignatureKeepsOriginalSignature(t *testing.T) {
 
 		assert.Equal(t, "original-signature", SwapSignature(c, "original-signature"))
 	})
+}
+
+func TestStartPrefetchGivesSwapSignatureAReadyResult(t *testing.T) {
+	c, _ := newSignatureSwapTestContext(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"prefetched-signature\"}}\n\n"))
+		_, _ = w.Write([]byte("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"))
+	}))
+	defer server.Close()
+	baseURL := server.URL
+	channel := &model.Channel{Name: "source", Type: 14, Key: "test-key", Status: common.ChannelStatusEnabled, BaseURL: &baseURL}
+	require.NoError(t, model.DB.Create(channel).Error)
+
+	settings := &dto.SignatureSwapSettings{Enabled: true, Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id, Priority: 10}}}
+	request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hello"}}}
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+	StartPrefetch(c)
+	plan := getPlan(c)
+	require.NotNil(t, plan)
+	require.NotNil(t, plan.prefetchCh)
+	require.Eventually(t, func() bool { return len(plan.prefetchCh) == 1 }, 5*time.Second, time.Millisecond)
+
+	assert.Equal(t, "prefetched-signature", SwapSignature(c, "original-signature"))
+	assert.Equal(t, "original-signature", lookupOriginalSignature("prefetched-signature"))
+}
+
+func TestStartPrefetchSkipsIneligiblePlan(t *testing.T) {
+	c, _ := newSignatureSwapTestContext(t)
+	settings := &dto.SignatureSwapSettings{Enabled: false, Sources: []dto.SignatureSwapSource{{ChannelID: 1}}}
+	request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hello"}}}
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+	StartPrefetch(c)
+	plan := getPlan(c)
+	require.NotNil(t, plan)
+	assert.Nil(t, plan.prefetchCh)
+}
+
+func TestPrefetchFailureCountsWhenTheSignatureArrives(t *testing.T) {
+	c, _ := newSignatureSwapTestContext(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom", http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	baseURL := server.URL
+	channel := &model.Channel{Name: "source", Type: 14, Key: "test-key", Status: common.ChannelStatusEnabled, BaseURL: &baseURL}
+	require.NoError(t, model.DB.Create(channel).Error)
+
+	settings := &dto.SignatureSwapSettings{Enabled: true, Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id, Priority: 10}}}
+	request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hello"}}}
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+	StartPrefetch(c)
+	plan := getPlan(c)
+	require.NotNil(t, plan)
+	require.Eventually(t, func() bool { return len(plan.prefetchCh) == 1 }, 5*time.Second, time.Millisecond)
+
+	assert.Equal(t, "original-signature", SwapSignature(c, "original-signature"))
+	assert.True(t, plan.failureRecorded, "a prefetched failure is counted once the signature delta consumes it")
+	assert.False(t, plan.eligible)
 }

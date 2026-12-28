@@ -22,6 +22,20 @@ const (
 	mintNoSignature
 )
 
+// prefetchWait is the longest a signature delta waits for an in-flight
+// prefetch before falling back to the original signature. Prefetch starts
+// when the request is prepared, so the result is usually ready by the time
+// the upstream emits a signature; the cap keeps a slow source from stalling
+// the SSE stream.
+const prefetchWait = 300 * time.Millisecond
+
+// prefetchResult is the outcome of the background mint started by
+// StartPrefetch.
+type prefetchResult struct {
+	signature string
+	outcome   mintOutcome
+}
+
 // mintWithFallback tries the configured signature sources in priority order
 // (weighted random within the same priority), skipping sources that are
 // cooling down after failures. It makes at most MaxMintAttempts attempts.
@@ -96,7 +110,22 @@ func SwapSignature(c *gin.Context, original string) string {
 		}
 	}
 
-	sig, _, outcome := mintWithFallback(plan, true)
+	var sig string
+	var outcome mintOutcome
+	if plan.prefetchCh != nil {
+		select {
+		case result := <-plan.prefetchCh:
+			plan.prefetchCh = nil
+			sig, outcome = result.signature, result.outcome
+			if outcome == mintFailed {
+				recordSwapFailure(plan)
+			}
+		case <-time.After(prefetchWait):
+			return original
+		}
+	} else {
+		sig, _, outcome = mintWithFallback(plan, true)
+	}
 	if outcome != mintSucceeded {
 		return original
 	}
@@ -106,6 +135,29 @@ func SwapSignature(c *gin.Context, original string) string {
 		maybeRefillPool(plan)
 	}
 	return sig
+}
+
+// StartPrefetch starts minting a signature in the background as soon as the
+// request is prepared, so the signature delta does not have to block the SSE
+// stream while the mint source answers. Only user-prompt plans prefetch: math
+// plans take signatures from the shared pool.
+func StartPrefetch(c *gin.Context) {
+	if c == nil {
+		return
+	}
+	plan := getPlan(c)
+	if plan == nil || !plan.eligible || !plan.promptFromUser || plan.prefetchCh != nil {
+		return
+	}
+	ch := make(chan prefetchResult, 1)
+	plan.prefetchCh = ch
+	go func() {
+		// Failures are counted when the result is consumed, like the
+		// synchronous path. A prefetch whose signature delta never arrives
+		// must not open the circuit.
+		signature, _, outcome := mintWithFallback(plan, false)
+		ch <- prefetchResult{signature: signature, outcome: outcome}
+	}()
 }
 
 func saveMapping(plan *Plan, swapped, original string) {
