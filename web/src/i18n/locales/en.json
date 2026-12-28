@@ -7899,6 +7899,7 @@
     "Well-Known URL must start with http:// or https://": "Well-Known URL must start with http:// or https://",
     "What do you want to change?": "What do you want to change?",
     "What the usage log shows": "What the usage log shows",
+    "What the mint request asks the source to think about. The last user message sends the text of the final user turn; the math question bank picks a random question per tier. Minting is skipped when a user message exceeds the token limit.": "What the mint request asks the source to think about. The last user message sends the text of the final user turn; the math question bank picks a random question per tier. Minting is skipped when a user message exceeds the token limit.",
     "What this plugin can reach": "What this plugin can reach",
     "What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.": "What this upstream charges you, as a multiple of the model base price. Once set, admins see the upstream cost and margin under the amount billed in the usage log. Regular users never see it. Empty means not configured, and users are still billed by model and group ratios as before.",
     "What users see in their logs": "What users see in their logs",

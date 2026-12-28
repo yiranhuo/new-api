@@ -7899,6 +7899,7 @@
     "Well-Known URL must start with http:// or https://": "Well-Known URL 必須以 http:// 或 https:// 開頭",
     "What do you want to change?": "你想修改什麼？",
     "What the usage log shows": "使用日誌裡會顯示",
+    "What the mint request asks the source to think about. The last user message sends the text of the final user turn; the math question bank picks a random question per tier. Minting is skipped when a user message exceeds the token limit.": "換簽請求讓換簽源思考的內容：最後一條使用者訊息會傳送最後一條使用者訊息的原文；數學題庫按檔位隨機抽一道題。使用者訊息超過 token 上限時不換簽。",
     "What this plugin can reach": "這個外掛能接觸到的內容",
     "What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.": "What this upstream charges you, as a multiple of the model base price. Once set, admins see the upstream cost and margin under the amount billed in the usage log. Regular users never see it. Empty means not configured, and users are still billed by model and group ratios as before.",
     "What users see in their logs": "使用者在日誌中看到的內容",

@@ -7899,6 +7899,7 @@
     "Well-Known URL must start with http:// or https://": "Well-Known URL 必须以 http:// 或 https:// 开头",
     "What do you want to change?": "你想修改什么？",
     "What the usage log shows": "使用日志里会显示",
+    "What the mint request asks the source to think about. The last user message sends the text of the final user turn; the math question bank picks a random question per tier. Minting is skipped when a user message exceeds the token limit.": "换签请求让换签源思考的内容：最后一条用户消息会发送最后一条用户消息的原文；数学题库按档位随机抽一道题。用户消息超过 token 上限时不换签。",
     "What this plugin can reach": "这个插件能接触到的内容",
     "What this upstream charges you, as a multiple of the model base price. Usage logs then show the upstream cost next to the amount billed to the user. Empty means not configured, and users are still billed by model and group ratios as before.": "该上游向你收费的价格，相对模型基础价格的倍数。填了之后，管理员在使用记录里能在用户实付金额下方看到上游成本与毛利；普通用户看不到。留空表示未配置，用户仍按模型倍率和分组倍率计费。",
     "What users see in their logs": "用户在日志中看到的内容",
