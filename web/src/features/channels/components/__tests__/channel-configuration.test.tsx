@@ -162,6 +162,14 @@ beforeEach(() => {
     if (url === '/api/channel/42') {
       return { data: { success: true, data: editingChannel } }
     }
+    if (url === '/api/channel') {
+      return {
+        data: {
+          success: true,
+          data: { items: [], total: 0, page: 1, page_size: 200 },
+        },
+      }
+    }
     if (url === '/api/channel/fetch_models/42') {
       return { data: { success: true, data: ['upstream-model'] } }
     }
@@ -1941,6 +1949,97 @@ test('signature swap settings live on Other Settings, mark it configured and sav
     enabled: false,
     models: ['claude-opus-4-8'],
   })
+})
+
+test('signature swap lets you pick source channels and models from the form', async () => {
+  editingChannel = {
+    ...editingChannel,
+    type: 14,
+    setting: JSON.stringify({
+      signature_swap: {
+        enabled: true,
+        models: ['claude-opus-4-8'],
+        sources: [{ channel_id: 11, priority: 100 }],
+      },
+    }),
+  }
+  const baseGet = vi.mocked(api.get).getMockImplementation()
+  vi.spyOn(api, 'get').mockImplementation(async (url, ...rest) => {
+    if (url === '/api/channel') {
+      return {
+        data: {
+          success: true,
+          data: {
+            items: [
+              {
+                id: 11,
+                name: 'Swap source',
+                type: 14,
+                status: 1,
+                models: 'claude-opus-4-8',
+                group: '',
+              },
+              {
+                id: 22,
+                name: 'Other source',
+                type: 14,
+                status: 1,
+                models: 'claude-opus-4-8,claude-sonnet-4-6',
+                group: '',
+              },
+            ],
+            total: 2,
+            page: 1,
+            page_size: 200,
+          },
+        },
+      }
+    }
+    return baseGet?.(url, ...rest)
+  })
+  const put = vi
+    .spyOn(api, 'put')
+    .mockResolvedValue({ data: { success: true } })
+  const user = userEvent.setup()
+  render(<ConfigurationHarness currentRow={editingChannel} />)
+  await screen.findByDisplayValue('Existing channel')
+  await user.click(screen.getByRole('tab', { name: /Other Settings/ }))
+
+  // The configured source channel is displayed as its name instead of an id.
+  await screen.findByRole('combobox', { name: 'Source channel' })
+  expect(
+    screen.getByRole('combobox', { name: 'Source channel' })
+  ).toHaveTextContent('Swap source (#11)')
+
+  await user.click(screen.getByRole('combobox', { name: 'Source channel' }))
+  await user.click(screen.getByRole('option', { name: 'Other source (#22)' }))
+
+  // A source model can be picked from the channel's model list.
+  await user.click(screen.getByRole('combobox', { name: 'Source model' }))
+  await user.click(await screen.findByRole('option', { name: 'claude-sonnet-4-6' }))
+
+  // Models that should be swapped can be selected separately.
+  await user.type(
+    screen.getByRole('combobox', { name: 'Select models to swap' }),
+    'claude-haiku-4-5,'
+  )
+  await user.keyboard('{Escape}')
+
+  await user.click(screen.getByRole('button', { name: 'Add source' }))
+
+  await user.click(screen.getByRole('button', { name: 'Update Channel' }))
+  await waitFor(() => expect(put).toHaveBeenCalled())
+  const payload = put.mock.calls[0]?.[1] as { setting: string }
+  const signatureSwap = JSON.parse(payload.setting).signature_swap
+  expect(signatureSwap.sources[0]).toMatchObject({
+    channel_id: 22,
+    model: 'claude-sonnet-4-6',
+    priority: 100,
+  })
+  expect(signatureSwap.sources).toHaveLength(2)
+  expect(signatureSwap.models).toEqual(
+    expect.arrayContaining(['claude-opus-4-8', 'claude-haiku-4-5'])
+  )
 })
 
 test('an invalid edit switches categories and replaces configured styling with the field error', async () => {
