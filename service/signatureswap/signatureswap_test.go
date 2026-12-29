@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/gin-gonic/gin"
@@ -408,6 +409,7 @@ func TestPrefetchWaitPingsWhileWaitingForSlowMint(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+	common.SetContextKey(c, constant.ContextKeyIsStream, true)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(500 * time.Millisecond)
@@ -430,6 +432,31 @@ func TestPrefetchWaitPingsWhileWaitingForSlowMint(t *testing.T) {
 	assert.Contains(t, body, "event: ping")
 	assert.Contains(t, body, `"type":"ping"`)
 	assert.Equal(t, "original-signature", lookupOriginalSignature("slow-prefetched-signature"))
+}
+
+func TestPrefetchWaitDoesNotPingNonStreamClient(t *testing.T) {
+	_, _ = newSignatureSwapTestContext(t)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"nonstream-prefetched-signature\"}}\n\n"))
+	}))
+	defer server.Close()
+	baseURL := server.URL
+	channel := &model.Channel{Name: "source", Type: 14, Key: "test-key", Status: common.ChannelStatusEnabled, BaseURL: &baseURL}
+	require.NoError(t, model.DB.Create(channel).Error)
+
+	settings := &dto.SignatureSwapSettings{Enabled: true, PrefetchWaitMS: 5000, Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id, Priority: 10}}}
+	request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hello"}}}
+	Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
+	StartPrefetch(c)
+
+	assert.Equal(t, "nonstream-prefetched-signature", SwapSignature(c, "original-signature"))
+	assert.Empty(t, recorder.Body.String(), "a non-stream response must stay one JSON document")
 }
 
 func TestPrefetchWaitTimeoutFallsBackToOriginalSignature(t *testing.T) {

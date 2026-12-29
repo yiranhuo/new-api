@@ -40,12 +40,11 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 
 	signatureswap.Prepare(c, info.ChannelId, info.OriginModelName, info.ChannelSetting.SignatureSwap, info.GetEstimatePromptTokens(), request,
 		model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled)
-	if info.IsStream {
-		// A streaming response must not pause at the signature delta while the
-		// mint source answers: start minting now, in parallel with the upstream
-		// request, and pick the result up when the signature arrives.
-		signatureswap.StartPrefetch(c)
-	}
+	// Start minting now, in parallel with the upstream request, for both stream
+	// and non-stream clients: the signature delta then does not have to pause
+	// while the mint source answers, and a non-stream response can pick up a
+	// ready result at no extra cost.
+	signatureswap.StartPrefetch(c)
 	signatureswap.RestoreRequest(c, info.ChannelSetting.SignatureSwap, request)
 
 	err = helper.ModelMappedHelper(c, info, request)

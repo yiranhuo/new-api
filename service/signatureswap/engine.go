@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/gin-gonic/gin"
 )
 
@@ -136,10 +137,12 @@ func SwapSignature(c *gin.Context, original string) string {
 
 // waitForPrefetch waits up to the configured budget for the in-flight mint
 // result. While waiting it writes an SSE ping event every prefetchPingInterval
-// so the client's stream keeps seeing traffic. It reports false when the
-// budget runs out or the client disconnects; the caller then falls back to
+// so the client's stream keeps seeing traffic; a non-stream client gets a
+// single JSON document, so no ping is written for it. It reports false when
+// the budget runs out or the client disconnects; the caller then falls back to
 // the original signature.
 func waitForPrefetch(c *gin.Context, plan *Plan) (prefetchResult, bool) {
+	stream := common.GetContextKeyBool(c, constant.ContextKeyIsStream)
 	wait := time.Duration(settingPrefetchWaitMS(plan.Settings)) * time.Millisecond
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
@@ -150,7 +153,9 @@ func waitForPrefetch(c *gin.Context, plan *Plan) (prefetchResult, bool) {
 		return result, true
 	default:
 	}
-	writePrefetchPing(c)
+	if stream {
+		writePrefetchPing(c)
+	}
 	var requestDone <-chan struct{}
 	if c.Request != nil {
 		requestDone = c.Request.Context().Done()
@@ -160,7 +165,9 @@ func waitForPrefetch(c *gin.Context, plan *Plan) (prefetchResult, bool) {
 		case result := <-plan.prefetchCh:
 			return result, true
 		case <-ping.C:
-			writePrefetchPing(c)
+			if stream {
+				writePrefetchPing(c)
+			}
 		case <-deadline.C:
 			return prefetchResult{}, false
 		case <-requestDone:
@@ -183,8 +190,8 @@ func writePrefetchPing(c *gin.Context) {
 
 // StartPrefetch starts minting a signature in the background as soon as the
 // request is prepared, so the signature delta does not have to block the SSE
-// stream while the mint source answers. Only user-prompt plans prefetch: math
-// plans take signatures from the shared pool.
+// stream (or the non-stream response) while the mint source answers. Only
+// user-prompt plans prefetch: math plans take signatures from the shared pool.
 func StartPrefetch(c *gin.Context) {
 	if c == nil {
 		return
