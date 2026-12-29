@@ -22,12 +22,10 @@ const (
 	mintNoSignature
 )
 
-// prefetchWait is the longest a signature delta waits for an in-flight
-// prefetch before falling back to the original signature. Prefetch starts
-// when the request is prepared, so the result is usually ready by the time
-// the upstream emits a signature; the cap keeps a slow source from stalling
-// the SSE stream.
-const prefetchWait = 300 * time.Millisecond
+// prefetchPingInterval is how often an SSE ping is written while a signature
+// delta waits for an in-flight mint prefetch, so the connection never looks
+// stalled to the client.
+const prefetchPingInterval = 2 * time.Second
 
 // prefetchResult is the outcome of the background mint started by
 // StartPrefetch.
@@ -113,15 +111,14 @@ func SwapSignature(c *gin.Context, original string) string {
 	var sig string
 	var outcome mintOutcome
 	if plan.prefetchCh != nil {
-		select {
-		case result := <-plan.prefetchCh:
-			plan.prefetchCh = nil
-			sig, outcome = result.signature, result.outcome
-			if outcome == mintFailed {
-				recordSwapFailure(plan)
-			}
-		case <-time.After(prefetchWait):
+		result, ok := waitForPrefetch(c, plan)
+		if !ok {
 			return original
+		}
+		plan.prefetchCh = nil
+		sig, outcome = result.signature, result.outcome
+		if outcome == mintFailed {
+			recordSwapFailure(plan)
 		}
 	} else {
 		sig, _, outcome = mintWithFallback(plan, true)
@@ -135,6 +132,53 @@ func SwapSignature(c *gin.Context, original string) string {
 		maybeRefillPool(plan)
 	}
 	return sig
+}
+
+// waitForPrefetch waits up to the configured budget for the in-flight mint
+// result. While waiting it writes an SSE ping event every prefetchPingInterval
+// so the client's stream keeps seeing traffic. It reports false when the
+// budget runs out or the client disconnects; the caller then falls back to
+// the original signature.
+func waitForPrefetch(c *gin.Context, plan *Plan) (prefetchResult, bool) {
+	wait := time.Duration(settingPrefetchWaitMS(plan.Settings)) * time.Millisecond
+	deadline := time.NewTimer(wait)
+	defer deadline.Stop()
+	ping := time.NewTicker(prefetchPingInterval)
+	defer ping.Stop()
+	select {
+	case result := <-plan.prefetchCh:
+		return result, true
+	default:
+	}
+	writePrefetchPing(c)
+	var requestDone <-chan struct{}
+	if c.Request != nil {
+		requestDone = c.Request.Context().Done()
+	}
+	for {
+		select {
+		case result := <-plan.prefetchCh:
+			return result, true
+		case <-ping.C:
+			writePrefetchPing(c)
+		case <-deadline.C:
+			return prefetchResult{}, false
+		case <-requestDone:
+			return prefetchResult{}, false
+		}
+	}
+}
+
+// writePrefetchPing writes an Anthropic ping SSE event to the client. The
+// stream scanner's data handler holds the stream write lock while calling
+// SwapSignature, so this write cannot interleave with a relay event.
+func writePrefetchPing(c *gin.Context) {
+	if c == nil || c.Writer == nil || c.Request == nil || c.Request.Context().Err() != nil {
+		return
+	}
+	c.Render(-1, common.CustomEvent{Data: "event: ping\n"})
+	c.Render(-1, common.CustomEvent{Data: `data: {"type":"ping"}`})
+	c.Writer.Flush()
 }
 
 // StartPrefetch starts minting a signature in the background as soon as the

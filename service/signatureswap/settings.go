@@ -22,6 +22,7 @@ const (
 	defaultPoolTTLSeconds          = 900
 	defaultMaxUserPromptTokens     = 100000
 	defaultContextTokens           = 2048
+	defaultPrefetchWaitMS          = 10000
 )
 
 // tierSpec is the resolved form of a SignatureSwapTier: the token bound, the
@@ -219,6 +220,13 @@ func settingContextTokens(s *dto.SignatureSwapSettings) int {
 		return s.ContextTokens
 	}
 	return defaultContextTokens
+}
+
+func settingPrefetchWaitMS(s *dto.SignatureSwapSettings) int {
+	if s.PrefetchWaitMS > 0 {
+		return s.PrefetchWaitMS
+	}
+	return defaultPrefetchWaitMS
 }
 
 // modelAllowed applies the Models allow-list of a channel setting.

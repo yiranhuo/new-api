@@ -52,6 +52,10 @@ type SignatureSwapSettings struct {
 	MaxMintAttempts int `json:"max_mint_attempts,omitempty"`
 	// MintTimeoutSeconds bounds a single mint request. Default 20s.
 	MintTimeoutSeconds int `json:"mint_timeout_seconds,omitempty"`
+	// PrefetchWaitMS is the longest a streaming signature delta waits for
+	// the already-started mint prefetch before falling back to the original
+	// signature. SSE ping events are sent while waiting. Default 10000ms.
+	PrefetchWaitMS int `json:"prefetch_wait_ms,omitempty"`
 	// SourceFailureThreshold consecutive failures disable one source for
 	// SourceCooldownSeconds. Default 2 failures, 60s cooldown.
 	SourceFailureThreshold int `json:"source_failure_threshold,omitempty"`
@@ -112,6 +116,9 @@ func (s *SignatureSwapSettings) Validate() error {
 	}
 	if s.MintTimeoutSeconds < 0 {
 		return fmt.Errorf("signature_swap: mint_timeout_seconds must be >= 0")
+	}
+	if s.PrefetchWaitMS < 0 {
+		return fmt.Errorf("signature_swap: prefetch_wait_ms must be >= 0")
 	}
 	switch strings.ToLower(strings.TrimSpace(s.PromptSource)) {
 	case "", "math", "user":
