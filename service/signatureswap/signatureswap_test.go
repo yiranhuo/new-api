@@ -52,16 +52,14 @@ func newSignatureSwapTestContext(t *testing.T) (*gin.Context, *gorm.DB) {
 func TestResolveTiersAndTierSelection(t *testing.T) {
 	settings := &dto.SignatureSwapSettings{Enabled: true}
 	tiers := resolveTiers(settings)
-	require.Len(t, tiers, 3)
-	assert.Equal(t, 1024, tiers[0].maxInputTokens)
-	assert.Equal(t, 8192, tiers[1].maxInputTokens)
-	assert.Equal(t, 0, tiers[2].maxInputTokens)
-	assert.Equal(t, 800, tiers[0].maxTokens)
+	require.Len(t, tiers, 1)
+	assert.Equal(t, 0, tiers[0].maxInputTokens)
+	assert.Equal(t, defaultMintMaxTokens, tiers[0].maxTokens)
+	assert.Equal(t, 32000, tiers[0].maxTokens)
 	assert.NotEmpty(t, tiers[0].prompt)
-
-	assert.Equal(t, 1024, resolveTier(tiers, 10).maxInputTokens)
-	assert.Equal(t, 8192, resolveTier(tiers, 1025).maxInputTokens)
-	assert.Equal(t, 0, resolveTier(tiers, 100000).maxInputTokens)
+	assert.Equal(t, 0, resolveTier(tiers, 10).maxInputTokens)
+	assert.Equal(t, defaultMintMaxTokens, resolveTier(tiers, 10).maxTokens)
+	assert.Equal(t, defaultMintMaxTokens, resolveTier(tiers, 100000).maxTokens)
 
 	custom := resolveTiers(&dto.SignatureSwapSettings{Tiers: []dto.SignatureSwapTier{
 		{MaxInputTokens: 0, MaxTokens: 3200},

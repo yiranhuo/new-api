@@ -41,28 +41,20 @@ func tierBound(v int) int {
 	return v
 }
 
-// resolveTiers returns the configured tiers (or the built-in ladder) sorted
-// ascending by their input-token bound, with the unlimited tier last.
+// resolveTiers returns the user-configured tiers (sorted ascending by input
+// bound, unlimited tier last) or a single unlimited default tier when none are
+// configured. There is no built-in tier ladder any more: mint max_tokens no
+// longer shrinks for short inputs.
 func resolveTiers(s *dto.SignatureSwapSettings) []tierSpec {
 	tiers := s.Tiers
 	if len(tiers) == 0 {
-		tiers = []dto.SignatureSwapTier{
-			{MaxInputTokens: 1024, MaxTokens: builtinMaxTokens[1024]},
-			{MaxInputTokens: 8192, MaxTokens: builtinMaxTokens[8192]},
-			{MaxInputTokens: 0, MaxTokens: builtinMaxTokens[0]},
-		}
+		tiers = []dto.SignatureSwapTier{{MaxInputTokens: 0}}
 	}
 	out := make([]tierSpec, 0, len(tiers))
 	for _, tier := range tiers {
 		maxTokens := tier.MaxTokens
 		if maxTokens <= 0 {
-			if v, ok := builtinMaxTokens[tier.MaxInputTokens]; ok && tier.MaxInputTokens > 0 {
-				maxTokens = v
-			} else if tier.MaxInputTokens <= 0 {
-				maxTokens = builtinMaxTokens[0]
-			} else {
-				maxTokens = 1600
-			}
+			maxTokens = defaultMintMaxTokens
 		}
 		prompt := strings.TrimSpace(tier.Prompt)
 		if prompt == "" {
