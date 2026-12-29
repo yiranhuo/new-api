@@ -55,7 +55,7 @@ func TestResolveTiersAndTierSelection(t *testing.T) {
 	require.Len(t, tiers, 1)
 	assert.Equal(t, 0, tiers[0].maxInputTokens)
 	assert.Equal(t, defaultMintMaxTokens, tiers[0].maxTokens)
-	assert.Equal(t, 32000, tiers[0].maxTokens)
+	assert.Equal(t, 64000, tiers[0].maxTokens)
 	assert.NotEmpty(t, tiers[0].prompt)
 	assert.Equal(t, 0, resolveTier(tiers, 10).maxInputTokens)
 	assert.Equal(t, defaultMintMaxTokens, resolveTier(tiers, 10).maxTokens)

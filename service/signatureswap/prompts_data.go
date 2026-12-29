@@ -24,7 +24,6 @@ var builtinPrompts = map[int][]string{
 }
 
 // defaultMintMaxTokens is the max_tokens sent to a mint source when neither
-// the source nor the tier sets one. A mint answer is a real thinking response
-// and can grow well past the old tiered 800/1200/1600 budgets; this single
-// ceiling replaces the tier-based ladder.
-const defaultMintMaxTokens = 32000
+// the source nor the tier sets one. This is the largest max_tokens accepted by
+// the mint source; it replaces the old shrinking tier ladder.
+const defaultMintMaxTokens = 64000
