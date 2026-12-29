@@ -20,7 +20,6 @@ import (
 	"github.com/QuantumNous/new-api/setting/model_setting"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tidwall/sjson"
 )
 
 func stopReasonClaude2OpenAI(reason string) string {
@@ -114,6 +113,9 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		FormatClaudeResponseInfo(&claudeResponse, nil, claudeInfo)
 
 		if claudeResponse.Type == "message_start" {
+			// A new attempt starts a new message: drop any stream state left
+			// over from an earlier response on this request.
+			clearClaudeSignatureSwapStream(c)
 			// message_start, 获取usage
 			if claudeResponse.Message != nil {
 				info.UpstreamModelName = claudeResponse.Message.Model
@@ -126,19 +128,12 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 			}
 		}
 		countClaudeStreamBillableTools(info, &claudeResponse)
-		if claudeResponse.Type == "content_block_delta" && claudeResponse.Delta != nil && claudeResponse.Delta.Type == "signature_delta" && claudeResponse.Delta.Signature != "" {
-			originalSignature := claudeResponse.Delta.Signature
-			swapped := signatureswap.SwapSignature(c, originalSignature)
-			if swapped != originalSignature {
-				claudeResponse.Delta.Signature = swapped
-				if patched, err := sjson.Set(data, "delta.signature", swapped); err == nil {
-					data = patched
-				} else {
-					common.SysError(common.LogText("signature swap: failed to patch signature_delta: %s", err.Error()))
-				}
-			}
+		if claudeResponse.Type == "message_delta" {
+			data = applyClaudeDroppedThinkingUsage(c, claudeInfo, &claudeResponse, data)
 		}
-		helper.ClaudeChunkData(c, claudeResponse, data)
+		if handleClaudeSignatureSwapStream(c, claudeInfo, &claudeResponse, &data) {
+			helper.ClaudeChunkData(c, claudeResponse, data)
+		}
 	} else if info.RelayFormat == types.RelayFormatOpenAI {
 		state, err := claudeToChatStreamState(info)
 		if err != nil {
@@ -290,7 +285,7 @@ func HandleStreamFinalResponse(c *gin.Context, info *relaycommon.RelayInfo, clau
 	completeClaudeStreamUsage(c, info, claudeInfo)
 
 	if info.RelayFormat == types.RelayFormatClaude {
-		//
+		flushPendingClaudeSignatureSwap(c)
 	} else if info.RelayFormat == types.RelayFormatOpenAI {
 		if info.ShouldIncludeUsage {
 			openAIUsage := buildOpenAIStyleUsageFromClaudeUsage(claudeInfo.Usage)
@@ -330,6 +325,9 @@ func HandleStartedStreamError(c *gin.Context, info *relaycommon.RelayInfo, claud
 	if claudeInfo.ResponseText.Len() == 0 {
 		types.ErrOptionWithSkipRetry()(streamErr)
 		return nil, streamErr
+	}
+	if info.RelayFormat == types.RelayFormatClaude {
+		flushPendingClaudeSignatureSwap(c)
 	}
 	common.SetContextKey(c, constant.ContextKeyResponseStreamStatus, info.StreamStatus)
 	helper.StreamErrorData(c, info.RelayFormat, streamErr)
@@ -428,15 +426,29 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	}
 	if info.RelayFormat == types.RelayFormatClaude {
 		changed := false
+		droppedThinking := false
+		kept := make([]dto.ClaudeMediaMessage, 0, len(claudeResponse.Content))
 		for i := range claudeResponse.Content {
 			block := &claudeResponse.Content[i]
 			if block.Type == "thinking" && block.Signature != "" {
-				swapped := signatureswap.SwapSignature(c, block.Signature)
+				swapped, outcome := signatureswap.SwapSignatureOutcome(c, block.Signature)
+				if outcome == signatureswap.SwapOutcomeDropThinking {
+					changed = true
+					droppedThinking = true
+					continue
+				}
 				if swapped != block.Signature {
 					block.Signature = swapped
 					changed = true
 				}
 			}
+			kept = append(kept, *block)
+		}
+		if droppedThinking {
+			claudeDroppedThinkingUsage(claudeInfo, &claudeResponse)
+		}
+		if len(kept) != len(claudeResponse.Content) {
+			claudeResponse.Content = kept
 		}
 		if changed {
 			if encoded, err := common.Marshal(&claudeResponse); err == nil {

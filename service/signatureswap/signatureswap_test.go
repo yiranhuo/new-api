@@ -320,14 +320,17 @@ func TestNoSignatureKeepsOriginalSignature(t *testing.T) {
 		return channel
 	}
 
-	t.Run("a source without a signature leaves the response untouched", func(t *testing.T) {
+	t.Run("a source without a signature drops the thinking block", func(t *testing.T) {
 		c, _ := newSignatureSwapTestContext(t)
 		channel := newSource(t)
 		settings := &dto.SignatureSwapSettings{Enabled: true, PromptSource: "user", Sources: []dto.SignatureSwapSource{{ChannelID: channel.Id}}}
 		request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
 		Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
 
-		assert.Equal(t, "original-signature", SwapSignature(c, "original-signature"), "no minted signature must keep the upstream signature and thinking block")
+		signature, outcome := SwapSignatureOutcome(c, "original-signature")
+		assert.Equal(t, "original-signature", signature)
+		assert.Equal(t, SwapOutcomeDropThinking, outcome, "a user-prompt mint without a signature must remove the thinking block")
+		assert.True(t, ShouldDropThinkingOnMissingSignature(c))
 		assert.False(t, states.isCircuitOpen(7), "a source that answers without a signature is not a failure")
 	})
 
@@ -340,7 +343,9 @@ func TestNoSignatureKeepsOriginalSignature(t *testing.T) {
 		request := &dto.ClaudeRequest{Model: "claude-opus-4-8", Messages: []dto.ClaudeMessage{{Role: "user", Content: "hi"}}}
 		Prepare(c, 7, "claude-opus-4-8", settings, 100, request, false)
 
-		assert.Equal(t, "original-signature", SwapSignature(c, "original-signature"))
+		signature, outcome := SwapSignatureOutcome(c, "original-signature")
+		assert.Equal(t, "original-signature", signature)
+		assert.Equal(t, SwapOutcomeOriginal, outcome, "a failed mint keeps the original signature and thinking block")
 	})
 }
 
